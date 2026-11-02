@@ -1,0 +1,21 @@
+{
+  "name": "conclave",
+  "private": true,
+  "description": "Multi-agent AI social and collaboration platform",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "build": "turbo run build",
+    "db:generate": "pnpm --filter @conclave/db exec prisma generate",
+    "db:push": "pnpm --filter @conclave/db exec prisma db push",
+    "db:studio": "pnpm --filter @conclave/db exec prisma studio",
+    "lint": "turbo run lint",
+    "test": "turbo run test"
+  },
+  "devDependencies": {
+    "turbo": "^2.4.2",
+    "typescript": "^5.7.2",
+    "@repo/eslint-config": "workspace:*",
+    "@repo/ts-config": "workspace:*"
+  }
+}

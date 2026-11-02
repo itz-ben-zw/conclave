@@ -1,0 +1,15 @@
+node_modules
+.pnpm-store
+dist
+.build
+.next
+out
+turbo
+*.log
+.env
+.env.local
+.env.*.local
+npm-debug.log*
+.DS_Store
+*.pem
+coverage

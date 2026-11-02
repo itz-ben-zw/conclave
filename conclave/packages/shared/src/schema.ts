@@ -1,0 +1,58 @@
+import { z } from 'zod';
+
+export const ProviderNameSchema = z.enum(['openai', 'gemini', 'anthropic']);
+
+export const ParticipantTypeSchema = z.enum(['human', 'agent']);
+
+export const RoomStatusSchema = z.enum(['idle', 'running', 'paused', 'completed', 'failed']);
+
+export const MessageSenderTypeSchema = z.enum(['human', 'agent', 'system']);
+
+export const RunStatusSchema = z.enum(['idle', 'running', 'paused', 'completed', 'failed']);
+
+export const CreateRoomSchema = z.object({
+  title: z.string().min(1).max(200),
+  autonomousEnabled: z.boolean().default(false),
+  turnLimit: z.number().int().min(1).max(100).default(12),
+  maxDiscussionMinutes: z.number().int().min(1).max(1440).default(10),
+  maxResponseTokens: z.number().int().min(1).max(4000).default(500),
+});
+
+export const UpdateRoomSchema = CreateRoomSchema.partial();
+
+export const CreateAgentSchema = z.object({
+  name: z.string().min(1).max(100),
+  provider: ProviderNameSchema,
+  model: z.string().min(1),
+  systemPrompt: z.string().optional(),
+  personality: z.string().optional(),
+});
+
+export const UpdateAgentSchema = CreateAgentSchema.partial();
+
+export const AddRoomAgentSchema = z.object({
+  agentId: z.string().uuid(),
+  position: z.number().int().min(0).default(0),
+  enabled: z.boolean().default(true),
+});
+
+export const SendMessageSchema = z.object({
+  content: z.string().min(1).max(10000),
+});
+
+export const AutonomousControlSchema = z.enum(['start', 'pause', 'resume', 'stop']);
+
+export const CreateMemorySchema = z.object({
+  content: z.string().min(1).max(5000),
+  confidence: z.number().min(0).max(1).default(0.8),
+  source: z.string().default('manual'),
+  expiresAt: z.string().datetime().optional(),
+});
+
+export type CreateRoomInput = z.infer<typeof CreateRoomSchema>;
+export type UpdateRoomInput = z.infer<typeof UpdateRoomSchema>;
+export type CreateAgentInput = z.infer<typeof CreateAgentSchema>;
+export type UpdateAgentInput = z.infer<typeof UpdateAgentSchema>;
+export type AddRoomAgentInput = z.infer<typeof AddRoomAgentSchema>;
+export type SendMessageInput = z.infer<typeof SendMessageSchema>;
+export type CreateMemoryInput = z.infer<typeof CreateMemorySchema>;

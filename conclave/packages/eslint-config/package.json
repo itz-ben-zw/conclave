@@ -1,0 +1,8 @@
+{
+  "name": "@repo/eslint-config",
+  "private": true,
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js"
+  }
+}
