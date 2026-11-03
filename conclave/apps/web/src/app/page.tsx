@@ -56,7 +56,10 @@ export default function Home() {
       </div>
       <div className="mb-6 flex items-center justify-between">
         <p className="text-gray-600">Multi-agent AI social and collaboration platform</p>
-        <Link href="/agents" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Manage agents</Link>
+        <div className="flex gap-2">
+          <Link href="/agents" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Manage agents</Link>
+          <Link href="/memory" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Memory</Link>
+        </div>
       </div>
 
       <form onSubmit={handleCreate} className="flex gap-2 mb-8">
