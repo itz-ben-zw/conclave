@@ -60,6 +60,19 @@ describe('room ownership and tenant isolation integration', () => {
     expect(roomResponse.statusCode).toBe(201);
     const roomId = roomResponse.json().id as string;
 
+    const otherAgentResponse = await server.inject({
+      method: 'POST',
+      url: '/api/v1/agents',
+      headers: { cookie: otherCookie },
+      payload: {
+        name: 'Other User Agent',
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+      },
+    });
+    expect(otherAgentResponse.statusCode).toBe(201);
+    const otherAgentId = otherAgentResponse.json().id as string;
+
     const ownerMessage = await server.inject({
       method: 'POST',
       url: `/api/v1/rooms/${roomId}/messages`,
@@ -72,7 +85,7 @@ describe('room ownership and tenant isolation integration', () => {
       { method: 'GET', url: `/api/v1/rooms/${roomId}` },
       { method: 'GET', url: `/api/v1/rooms/${roomId}/messages` },
       { method: 'GET', url: `/api/v1/rooms/${roomId}/agents` },
-      { method: 'POST', url: `/api/v1/rooms/${roomId}/agents`, payload: { agentId: '00000000-0000-4000-8000-000000000000', position: 0, enabled: true } },
+      { method: 'POST', url: `/api/v1/rooms/${roomId}/agents`, payload: { agentId: otherAgentId, position: 0, enabled: true } },
       { method: 'GET', url: `/api/v1/rooms/${roomId}/memories` },
       { method: 'POST', url: `/api/v1/rooms/${roomId}/memories`, payload: { content: 'Injected room memory' } },
       { method: 'PATCH', url: `/api/v1/rooms/${roomId}/memories/00000000-0000-4000-8000-000000000000`, payload: { content: 'Changed memory' } },
