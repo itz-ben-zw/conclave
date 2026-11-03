@@ -175,9 +175,40 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
         if (agentRuns.some((run) => run.idempotencyKey === data.idempotencyKey)) {
           throw new Error('Duplicate idempotency key');
         }
-        const run = { id: nextId('agent_run'), attemptCount: 0, nextAttemptAt: null, lastError: null, ...data };
+        const run = {
+          id: nextId('agent_run'),
+          attemptCount: 0,
+          nextAttemptAt: null,
+          lastError: null,
+          providerResponse: null,
+          providerResponseReceivedAt: null,
+          providerResponseRunSequence: null,
+          providerResponseStartedAt: null,
+          ...data,
+        };
         agentRuns.push(run);
         return run;
+      },
+      async updateMany({ where, data }: any) {
+        const run = agentRuns.find((item) => item.id === where.id);
+        if (!run) return { count: 0 };
+        if (where.attemptCount !== undefined && run.attemptCount !== where.attemptCount) {
+          return { count: 0 };
+        }
+        if (where.providerResponseReceivedAt === null && run.providerResponseReceivedAt != null) {
+          return { count: 0 };
+        }
+        if (
+          where.providerResponseReceivedAt instanceof Date &&
+          run.providerResponseReceivedAt?.getTime() !== where.providerResponseReceivedAt.getTime()
+        ) return { count: 0 };
+        const updateData = { ...data };
+        if (updateData.attemptCount && typeof updateData.attemptCount.increment === 'number') {
+          run.attemptCount = (run.attemptCount ?? 0) + updateData.attemptCount.increment;
+          delete updateData.attemptCount;
+        }
+        Object.assign(run, updateData);
+        return { count: 1 };
       },
       async update({ where, data }: any) {
         const run = agentRuns.find((item) => item.id === where.id);
@@ -359,6 +390,45 @@ describe('runOrchestrationCycle', () => {
     const [run] = mockPrisma.getRoomAgentRuns(roomId);
     expect(run.status).toBe('failed');
     expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+  });
+
+  it('recovers a provider response journaled before message persistence failed', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockCreate.mockResolvedValueOnce({
+      id: 'resp_journal_recovery',
+      output_text: 'Durably journaled response',
+      usage: { input_tokens: 4, output_tokens: 5, total_tokens: 9 },
+    });
+
+    const originalMessageCreate = mockPrisma.message.create;
+    let failPersistenceOnce = true;
+    mockPrisma.message.create = async (args: any) => {
+      if (failPersistenceOnce) {
+        failPersistenceOnce = false;
+        throw new Error('simulated message persistence failure');
+      }
+      return originalMessageCreate(args);
+    };
+
+    await expect(runOrchestrationCycle(roomRunId))
+      .rejects.toThrow('simulated message persistence failure');
+
+    const [agentRun] = mockPrisma.getRoomAgentRuns(roomId);
+    expect(agentRun.providerResponseReceivedAt).toBeInstanceOf(Date);
+    expect(agentRun.providerResponse).toMatchObject({
+      content: 'Durably journaled response',
+      providerRequestId: 'resp_journal_recovery',
+    });
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+
+    mockPrisma.message.create = originalMessageCreate;
+    const recovered = await runOrchestrationCycle(roomRunId);
+
+    expect(recovered).toMatchObject({ spoke: true, agentName: 'ChatGPT' });
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.getRoomMessages(roomId)).toHaveLength(1);
+    expect(mockPrisma.getRoomMessages(roomId)[0].content).toBe('Durably journaled response');
+    expect(agentRun.providerResponseReceivedAt).toBeNull();
   });
 
   it('reconciles a persisted message without calling the provider again', async () => {
