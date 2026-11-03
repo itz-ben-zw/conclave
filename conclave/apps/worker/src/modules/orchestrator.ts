@@ -62,6 +62,16 @@ export async function runOrchestrationCycle(
     }
   };
 
+  const markAgentRunFailed = async (agentRunId: string) => {
+    await prisma.$transaction(async (tx) => {
+      await assertLease(tx);
+      await tx.agentRun.update({
+        where: { id: agentRunId },
+        data: { status: 'failed', completedAt: new Date() },
+      });
+    });
+  };
+
   if (workerId && (
     roomRun.lockOwner !== workerId ||
     !roomRun.lockExpiresAt ||
@@ -145,14 +155,17 @@ export async function runOrchestrationCycle(
   }
 
   if (!agentRun) {
-    agentRun = await prisma.agentRun.create({
-      data: {
-        agentId: agent.id,
-        roomId: room.id,
-        status: 'running',
-        idempotencyKey,
-        startedAt: new Date(),
-      },
+    agentRun = await prisma.$transaction(async (tx) => {
+      await assertLease(tx);
+      return tx.agentRun.create({
+        data: {
+          agentId: agent.id,
+          roomId: room.id,
+          status: 'running',
+          idempotencyKey,
+          startedAt: new Date(),
+        },
+      });
     });
   }
 
@@ -248,10 +261,7 @@ export async function runOrchestrationCycle(
   const apiKey = providerKeys[providerName];
 
   if (!apiKey) {
-    await prisma.agentRun.update({
-      where: { id: agentRun.id },
-      data: { status: 'failed', completedAt: new Date() },
-    });
+    await markAgentRunFailed(agentRun.id);
     throw new Error(`${providerName} API key is not configured`);
   }
 
@@ -351,10 +361,7 @@ export async function runOrchestrationCycle(
     // already received but not committed remains recoverable instead.
     if (!providerResponseReceived) {
       try {
-        await prisma.agentRun.update({
-          where: { id: agentRun.id },
-          data: { status: 'failed', completedAt: new Date() },
-        });
+        await markAgentRunFailed(agentRun.id);
       } catch (markError) {
         console.error('Could not mark failed AgentRun:', markError);
       }
