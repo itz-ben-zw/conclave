@@ -130,7 +130,8 @@ export async function runOrchestrationCycle(
       memorySections.join('\n\n')
     : '';
 
-  const idempotencyKey = `run:${roomRunId}:${roomRun.currentTurn + 1}`;
+  const runSequence = roomRun.runSequence ?? 1;
+  const idempotencyKey = `run:${roomRunId}:${runSequence}:${roomRun.currentTurn + 1}`;
   const existingRun = await prisma.agentRun.findUnique({
     where: { idempotencyKey },
   });
