@@ -1,3 +1,5 @@
+'use client';
+
 import { getRooms, createRoom } from '@/lib/api';
 import React from 'react';
 
