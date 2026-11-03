@@ -38,9 +38,10 @@ async function verifyPassword(password: string, storedHash: string): Promise<boo
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-function regenerateSession(session: any): Promise<void> {
+function regenerateSession(session: any, userId: string): Promise<void> {
+  session.userId = userId;
   return new Promise((resolve, reject) => {
-    session.regenerate((error?: Error) => {
+    session.regenerate(['userId'], (error?: Error) => {
       if (error) reject(error);
       else resolve();
     });
@@ -106,8 +107,7 @@ export function registerAuthRoutes(app: FastifyInstance) {
           select: { id: true, email: true, name: true, image: true },
         });
 
-        await regenerateSession(req.session);
-        req.session.userId = user.id;
+        await regenerateSession(req.session, user.id);
         authAttemptBuckets.delete('register:' + req.ip);
 
         return reply.code(201).send({ user });
@@ -144,8 +144,7 @@ export function registerAuthRoutes(app: FastifyInstance) {
         return reply.code(401).send({ error: 'Invalid email or password' });
       }
 
-      await regenerateSession(req.session);
-      req.session.userId = user.id;
+      await regenerateSession(req.session, user.id);
       authAttemptBuckets.delete('sign-in:' + req.ip);
 
       return {
