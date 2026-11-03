@@ -42,6 +42,7 @@ async function renewLock(roomRunId: string): Promise<boolean> {
   const result = await prisma.roomRun.updateMany({
     where: {
       id: roomRunId,
+      status: 'running',
       lockOwner: WORKER_ID,
     },
     data: {
@@ -69,13 +70,33 @@ async function processRoom(roomRunId: string): Promise<void> {
   const locked = await acquireLock(roomRunId);
   if (!locked) return;
 
+  let heartbeatInFlight: Promise<void> | undefined;
+  const heartbeat = setInterval(() => {
+    heartbeatInFlight = renewLock(roomRunId)
+      .then((renewed) => {
+        if (!renewed) {
+          console.error(`[Conclave Worker] Lost lease for roomRun ${roomRunId}`);
+        }
+      })
+      .catch((err) => {
+        console.error(`[Conclave Worker] Lease renewal failed for roomRun ${roomRunId}:`, err);
+      });
+  }, HEARTBEAT_INTERVAL_MS);
+
   try {
     await runOrchestrationCycle(roomRunId);
-    await renewLock(roomRunId);
   } catch (err) {
     console.error(`Orchestration error for roomRun ${roomRunId}:`, err);
   } finally {
-    // Keep lock held between cycles; released only on shutdown or completion
+    clearInterval(heartbeat);
+    if (heartbeatInFlight) await heartbeatInFlight;
+
+    try {
+      await releaseLock(roomRunId);
+    } catch (err) {
+      // The lease will eventually expire if the database is unavailable.
+      console.error(`[Conclave Worker] Could not release lease for roomRun ${roomRunId}:`, err);
+    }
   }
 }
 
@@ -97,14 +118,17 @@ async function main() {
       console.error('[Conclave Worker] Poll cycle error:', err);
     }
 
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    if (running) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    }
   }
 
   console.log('[Conclave Worker] Shutting down...');
   await prisma.$disconnect();
 }
 
-main().catch((err) => {
+main().catch(async (err) => {
   console.error('[Conclave Worker] Fatal:', err);
-  process.exit(1);
+  await prisma.$disconnect();
+  process.exitCode = 1;
 });
