@@ -9,8 +9,6 @@ export default function RoomPage({ params }: { params: { id: string } }) {
   const [status, setStatus] = React.useState<any>(null);
   const [sending, setSending] = React.useState(false);
 
-  const roomId = params.id as string;
-
   React.useEffect(() => {
     loadRoom();
     loadStatus();
