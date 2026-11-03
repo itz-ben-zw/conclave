@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '../../lib/db';
-import { buildApp } from './server';
+import { buildApp } from '../server';
 
 describe('email/password authentication integration', () => {
   let app: FastifyInstance;
