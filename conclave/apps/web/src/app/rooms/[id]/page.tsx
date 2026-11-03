@@ -3,7 +3,8 @@
 import { getRoom, sendMessage, startRoom, pauseRoom, resumeRoom, stopRoom, getRoomStatus } from '@/lib/api';
 import React from 'react';
 
-export default function RoomPage({ params }: { params: { id: string } }) {
+export default function RoomPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id: roomId } = React.use(params);
   const [messages, setMessages] = React.useState<any[]>([]);
   const [content, setContent] = React.useState('');
   const [status, setStatus] = React.useState<any>(null);
