@@ -1,14 +1,18 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { CreateRoomSchema, UpdateRoomSchema } from '@conclave/shared';
+import {
+  AddRoomAgentSchema,
+  CreateRoomSchema,
+  UpdateRoomSchema,
+} from '@conclave/shared';
 import { prisma } from '../lib/db';
 
 export function registerRoomRoutes(app: FastifyInstance) {
   app.get('/rooms', async (req, reply) => {
-    const userId = (req.session as any)?.userId;
+    const userId = req.session?.userId;
     if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
 
-    const rooms = await prisma.room.findMany({
+    return prisma.room.findMany({
       where: { ownerId: userId },
       orderBy: { updatedAt: 'desc' },
       include: {
@@ -19,18 +23,22 @@ export function registerRoomRoutes(app: FastifyInstance) {
         _count: { select: { messages: true } },
       },
     });
-    return rooms;
   });
 
   app.post(
     '/rooms',
     { schema: { body: CreateRoomSchema } },
     async (req, reply) => {
-      const userId = (req.session as any)?.userId;
+      const userId = req.session?.userId;
       if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
 
-      const { title, autonomousEnabled, turnLimit, maxDiscussionMinutes } =
-        req.body as z.infer<typeof CreateRoomSchema>;
+      const {
+        title,
+        autonomousEnabled,
+        turnLimit,
+        maxDiscussionMinutes,
+        maxResponseTokens,
+      } = req.body as z.infer<typeof CreateRoomSchema>;
 
       const room = await prisma.room.create({
         data: {
@@ -39,6 +47,7 @@ export function registerRoomRoutes(app: FastifyInstance) {
           autonomousEnabled: autonomousEnabled ?? false,
           maxConsecutiveTurns: turnLimit ?? 12,
           maxDiscussionMinutes: maxDiscussionMinutes ?? 10,
+          maxResponseTokens: maxResponseTokens ?? 500,
         },
         include: { members: { include: { agent: true } } },
       });
@@ -47,7 +56,7 @@ export function registerRoomRoutes(app: FastifyInstance) {
   );
 
   app.get('/rooms/:id', async (req, reply) => {
-    const userId = (req.session as any)?.userId;
+    const userId = req.session?.userId;
     if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
 
     const { id } = req.params as { id: string };
@@ -62,25 +71,111 @@ export function registerRoomRoutes(app: FastifyInstance) {
     return room;
   });
 
+  app.get('/rooms/:id/agents', async (req, reply) => {
+    const userId = req.session?.userId;
+    if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
+
+    const { id: roomId } = req.params as { id: string };
+    const room = await prisma.room.findFirst({
+      where: { id: roomId, ownerId: userId },
+      select: { id: true },
+    });
+    if (!room) return reply.code(404).send({ error: 'Room not found' });
+
+    return prisma.roomMember.findMany({
+      where: { roomId, agentId: { not: null } },
+      include: { agent: true },
+      orderBy: { position: 'asc' },
+    });
+  });
+
+  app.post(
+    '/rooms/:id/agents',
+    { schema: { body: AddRoomAgentSchema } },
+    async (req, reply) => {
+      const userId = req.session?.userId;
+      if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
+
+      const { id: roomId } = req.params as { id: string };
+      const { agentId, position, enabled } = AddRoomAgentSchema.parse(req.body);
+
+      const room = await prisma.room.findFirst({
+        where: { id: roomId, ownerId: userId },
+        select: { id: true },
+      });
+      if (!room) return reply.code(404).send({ error: 'Room not found' });
+
+      const agent = await prisma.agent.findFirst({
+        where: { id: agentId, ownerId: userId },
+        select: { id: true },
+      });
+      if (!agent) return reply.code(404).send({ error: 'Agent not found' });
+
+      try {
+        const member = await prisma.roomMember.create({
+          data: { roomId, agentId, position, enabled },
+          include: { agent: true },
+        });
+        return reply.code(201).send(member);
+      } catch (error) {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          error.code === 'P2002'
+        ) {
+          return reply.code(409).send({ error: 'Agent is already in this room' });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.delete('/rooms/:id/agents/:agentId', async (req, reply) => {
+    const userId = req.session?.userId;
+    if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
+
+    const { id: roomId, agentId } = req.params as { id: string; agentId: string };
+    const room = await prisma.room.findFirst({
+      where: { id: roomId, ownerId: userId },
+      select: { id: true },
+    });
+    if (!room) return reply.code(404).send({ error: 'Room not found' });
+
+    const removed = await prisma.roomMember.deleteMany({
+      where: { roomId, agentId },
+    });
+    if (removed.count === 0) return reply.code(404).send({ error: 'Agent is not in this room' });
+
+    return { ok: true };
+  });
+
   app.patch('/rooms/:id', async (req, reply) => {
-    const userId = (req.session as any)?.userId;
+    const userId = req.session?.userId;
     if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
 
     const { id } = req.params as { id: string };
     const data = UpdateRoomSchema.parse(req.body);
     const room = await prisma.room.update({
       where: { id, ownerId: userId },
-      data,
+      data: {
+        title: data.title,
+        autonomousEnabled: data.autonomousEnabled,
+        maxConsecutiveTurns: data.turnLimit,
+        maxDiscussionMinutes: data.maxDiscussionMinutes,
+        maxResponseTokens: data.maxResponseTokens,
+      },
     });
     return room;
   });
 
   app.delete('/rooms/:id', async (req, reply) => {
-    const userId = (req.session as any)?.userId;
+    const userId = req.session?.userId;
     if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
 
     const { id } = req.params as { id: string };
-    await prisma.room.delete({ where: { id, ownerId: userId } });
+    const deleted = await prisma.room.deleteMany({ where: { id, ownerId: userId } });
+    if (deleted.count === 0) return reply.code(404).send({ error: 'Room not found' });
     return { ok: true };
   });
 }
