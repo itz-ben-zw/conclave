@@ -1,7 +1,7 @@
 name: Conclave CI
 
 concurrency:
-  group: conclave-ci-${{ github.head_ref || github.ref }}
+  group: conclave-ci-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 on:
