@@ -127,6 +127,9 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
     roomMemory: { async findMany() { return []; } },
 
     message: {
+      async findUnique({ where }: any) {
+        return messages.find((message) => message.idempotencyKey === where.idempotencyKey) ?? null;
+      },
       async findMany({ where, take }: any) {
         return messages
           .filter((message) => message.roomId === where.roomId)
