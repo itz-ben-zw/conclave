@@ -98,7 +98,10 @@ export interface UserMemory {
   id: string;
   userId: string;
   content: string;
+  confidence: number;
+  source: string;
   visibility: 'private' | 'agents' | 'all';
+  expiresAt: Date | null;
   createdAt: Date;
 }
 
