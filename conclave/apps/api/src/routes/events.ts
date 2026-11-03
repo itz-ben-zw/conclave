@@ -80,11 +80,15 @@ export function registerEventRoutes(app: FastifyInstance) {
     }, 15_000);
     const pollTimer = setInterval(() => void poll(), 1_000);
 
-    req.raw.on('close', () => {
+    const cleanup = () => {
+      if (closed) return;
       closed = true;
       clearInterval(heartbeat);
       clearInterval(pollTimer);
-    });
+    };
+
+    response.on('close', cleanup);
+    req.raw.socket.on('close', cleanup);
 
     void poll();
   });
