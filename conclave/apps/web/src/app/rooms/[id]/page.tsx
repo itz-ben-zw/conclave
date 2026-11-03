@@ -17,15 +17,12 @@ export default function RoomPage({ params }: { params: { id: string } }) {
 
     // SSE for real-time updates
     const es = new EventSource(
-      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/v1/rooms/${roomId}/events`
+      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/v1/rooms/${roomId}/events`,
+      { withCredentials: true }
     );
-    es.onmessage = (e) => {
-      try {
-        const data = JSON.parse(e.data);
-        setMessages((prev) => [...prev, data]);
-      } catch {
-        // ignore malformed events
-      }
+    es.onmessage = () => {
+      void loadRoom();
+      void loadStatus();
     };
     return () => es.close();
   }, [roomId]);
