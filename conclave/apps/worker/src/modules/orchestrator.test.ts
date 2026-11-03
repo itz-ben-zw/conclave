@@ -169,7 +169,9 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
 
     agentRun: {
       async findUnique({ where }: any) {
-        return agentRuns.find((run) => run.idempotencyKey === where.idempotencyKey) ?? null;
+        return agentRuns.find((run) =>
+          where.id ? run.id === where.id : run.idempotencyKey === where.idempotencyKey
+        ) ?? null;
       },
       async create({ data }: any) {
         if (agentRuns.some((run) => run.idempotencyKey === data.idempotencyKey)) {
