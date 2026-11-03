@@ -1,2 +1,5 @@
-# conclave
-Multi-agent AI social and collaboration platform.
+# Conclave
+
+The application source lives in the `conclave/` workspace directory.
+
+Start here: [Conclave setup and architecture guide](conclave/README.md).

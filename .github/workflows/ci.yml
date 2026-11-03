@@ -1,0 +1,81 @@
+name: Conclave CI
+
+concurrency:
+  group: conclave-ci-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - fix/phase-2-foundation
+  pull_request:
+    branches:
+      - main
+      - master
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: conclave_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d conclave_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: conclave
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/conclave_test?schema=public
+      FRONTEND_URL: http://localhost:3000
+      SESSION_SECRET: conclave-ci-session-secret-that-is-at-least-32-characters
+      NODE_ENV: test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: conclave/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
+      - name: Apply schema to disposable PostgreSQL
+        run: pnpm db:push
+
+      - name: Smoke-test PostgreSQL models and relations
+        run: pnpm --filter @conclave/api exec tsx ../../scripts/db-smoke.ts
+
+      - name: Run PostgreSQL authentication integration tests
+        run: pnpm --filter @conclave/api test:integration
+
+      - name: Run tests
+        run: pnpm test
+
+      - name: Prepare workspace environment file
+        run: cp .env.example .env
+
+      - name: Build applications
+        run: pnpm build

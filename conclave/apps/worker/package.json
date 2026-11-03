@@ -1,0 +1,22 @@
+{
+  "name": "@conclave/worker",
+  "private": true,
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --import tsx --watch src/worker.ts",
+    "build": "tsc --noEmit",
+    "start": "node --env-file-if-exists=../../.env --import tsx src/worker.ts",
+    "lint": "echo \"lint: worker\"",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@conclave/db": "workspace:*",
+    "@conclave/shared": "workspace:*",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.0"
+  }
+}
