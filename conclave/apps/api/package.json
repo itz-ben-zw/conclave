@@ -2,9 +2,9 @@
   "name": "@conclave/api",
   "private": true,
   "scripts": {
-    "dev": "node --env-file=../../.env --import tsx --watch src/server.ts",
+    "dev": "node --env-file-if-exists=../../.env --import tsx --watch src/server.ts",
     "build": "tsc --noEmit",
-    "start": "node --env-file=../../.env --import tsx src/server.ts",
+    "start": "node --env-file-if-exists=../../.env --import tsx src/server.ts",
     "lint": "echo \"lint: api\"",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.config.integration.ts"
