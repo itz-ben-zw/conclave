@@ -5,6 +5,7 @@ on:
     branches:
       - master
       - fix/phase-2-foundation
+      - fix/conclave-foundation-release
   pull_request:
     branches:
       - master
