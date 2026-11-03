@@ -62,6 +62,16 @@ export async function runOrchestrationCycle(
     }
   };
 
+  const markAgentRunFailed = async (agentRunId: string) => {
+    await prisma.$transaction(async (tx) => {
+      await assertLease(tx);
+      await tx.agentRun.update({
+        where: { id: agentRunId },
+        data: { status: 'failed', completedAt: new Date() },
+      });
+    });
+  };
+
   if (workerId && (
     roomRun.lockOwner !== workerId ||
     !roomRun.lockExpiresAt ||
@@ -145,14 +155,17 @@ export async function runOrchestrationCycle(
   }
 
   if (!agentRun) {
-    agentRun = await prisma.agentRun.create({
-      data: {
-        agentId: agent.id,
-        roomId: room.id,
-        status: 'running',
-        idempotencyKey,
-        startedAt: new Date(),
-      },
+    agentRun = await prisma.$transaction(async (tx) => {
+      await assertLease(tx);
+      return tx.agentRun.create({
+        data: {
+          agentId: agent.id,
+          roomId: room.id,
+          status: 'running',
+          idempotencyKey,
+          startedAt: new Date(),
+        },
+      });
     });
   }
 
@@ -248,10 +261,7 @@ export async function runOrchestrationCycle(
   const apiKey = providerKeys[providerName];
 
   if (!apiKey) {
-    await prisma.agentRun.update({
-      where: { id: agentRun.id },
-      data: { status: 'failed', completedAt: new Date() },
-    });
+    await markAgentRunFailed(agentRun.id);
     throw new Error(`${providerName} API key is not configured`);
   }
 
@@ -265,15 +275,24 @@ export async function runOrchestrationCycle(
     ? `You are ${agent.name}, an independent AI participant in a shared group conversation. ${agent.systemPrompt}`
     : `You are ${agent.name}, an independent AI participant in a shared group conversation.`;
   const systemPrompt = [baseSystemPrompt, memoryContext].filter(Boolean).join('\n\n');
-  // The logical turn key stays stable in the database. The provider request key
-  // also fingerprints its prompt so a changed context after pause/resume cannot
-  // reuse an idempotency key with a different request body.
+  // Fingerprint the complete provider request. If a model, token limit or
+  // prompt changes between retries, do not reuse an idempotency key with a
+  // different request body.
+  const providerRequest = {
+    provider: providerName,
+    model: agent.model,
+    systemPrompt,
+    messages: [{
+      role: 'user' as const,
+      content: `Recent conversation history:\n${context}\n\nNow it is your turn to speak. Respond to the conversation above as ${agent.name}.`,
+    }],
+    maxTokens: room.maxResponseTokens,
+    temperature: 0.7,
+  };
   const providerIdempotencyKey = createHash('sha256')
     .update(idempotencyKey)
     .update('\0')
-    .update(systemPrompt)
-    .update('\0')
-    .update(context)
+    .update(JSON.stringify(providerRequest))
     .digest('hex');
 
   // Do not spend provider tokens if this worker lost its lease while building
@@ -288,17 +307,7 @@ export async function runOrchestrationCycle(
   let providerResponseReceived = false;
   try {
     const response = await provider.generate({
-      provider: providerName,
-      model: agent.model,
-      systemPrompt,
-      messages: [
-        {
-          role: 'user',
-          content: `Recent conversation history:\n${context}\n\nNow it is your turn to speak. Respond to the conversation above as ${agent.name}.`,
-        },
-      ],
-      maxTokens: room.maxResponseTokens,
-      temperature: 0.7,
+      ...providerRequest,
       idempotencyKey: providerIdempotencyKey,
     });
     providerResponseReceived = true;
@@ -351,10 +360,7 @@ export async function runOrchestrationCycle(
     // already received but not committed remains recoverable instead.
     if (!providerResponseReceived) {
       try {
-        await prisma.agentRun.update({
-          where: { id: agentRun.id },
-          data: { status: 'failed', completedAt: new Date() },
-        });
+        await markAgentRunFailed(agentRun.id);
       } catch (markError) {
         console.error('Could not mark failed AgentRun:', markError);
       }

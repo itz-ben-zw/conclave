@@ -393,6 +393,46 @@ describe('runOrchestrationCycle', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+  it('does not create an AgentRun after the worker loses its lease', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    const roomRun = mockPrisma.getRoomRun(roomRunId);
+    roomRun.lockOwner = 'worker-owner';
+    roomRun.lockExpiresAt = new Date(Date.now() + 20_000);
+
+    const originalFindUnique = mockPrisma.agentRun.findUnique;
+    mockPrisma.agentRun.findUnique = async () => {
+      roomRun.lockOwner = 'worker-other';
+      return null;
+    };
+
+    try {
+      await expect(runOrchestrationCycle(roomRunId, 'worker-owner'))
+        .rejects.toThrow('Worker lease was lost');
+      expect(mockPrisma.getRoomAgentRuns('room_test')).toHaveLength(0);
+      expect(mockCreate).not.toHaveBeenCalled();
+    } finally {
+      mockPrisma.agentRun.findUnique = originalFindUnique;
+    }
+  });
+
+  it('does not mark a provider failure terminal after the worker loses its lease', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    const roomRun = mockPrisma.getRoomRun(roomRunId);
+    roomRun.lockOwner = 'worker-owner';
+    roomRun.lockExpiresAt = new Date(Date.now() + 20_000);
+
+    mockCreate.mockImplementationOnce(async () => {
+      roomRun.lockOwner = 'worker-other';
+      throw new Error('Provider unavailable');
+    });
+
+    await expect(runOrchestrationCycle(roomRunId, 'worker-owner'))
+      .rejects.toThrow('Provider unavailable');
+
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('running');
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+  });
+
   it('does not persist a provider response after the worker loses its lease', async () => {
     const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
     const roomRun = mockPrisma.getRoomRun(roomRunId);
