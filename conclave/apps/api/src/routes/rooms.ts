@@ -165,7 +165,9 @@ export function registerRoomRoutes(app: FastifyInstance) {
     if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
 
     const { id } = req.params as { id: string };
-    const data = UpdateRoomSchema.parse(req.body);
+    const parsed = UpdateRoomSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.message });
+    const data = parsed.data;
     const room = await prisma.room.update({
       where: { id, ownerId: userId },
       data: {
