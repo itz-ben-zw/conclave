@@ -70,11 +70,40 @@ function destroySession(session: any): Promise<void> {
   });
 }
 
+const authAttemptBuckets = new Map<string, { count: number; resetAt: number }>();
+const AUTH_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
+const AUTH_ATTEMPT_LIMIT = 10;
+
+// Process-local protection for the single-instance MVP. Production deployments
+// with multiple API replicas should replace this with a shared Redis limiter.
+function consumeAuthAttempt(key: string): number {
+  const now = Date.now();
+  const current = authAttemptBuckets.get(key);
+
+  if (!current || current.resetAt <= now) {
+    authAttemptBuckets.set(key, { count: 1, resetAt: now + AUTH_ATTEMPT_WINDOW_MS });
+    return 0;
+  }
+
+  if (current.count >= AUTH_ATTEMPT_LIMIT) {
+    return Math.ceil((current.resetAt - now) / 1000);
+  }
+
+  current.count += 1;
+  return 0;
+}
+
 export function registerAuthRoutes(app: FastifyInstance) {
   app.post(
     '/auth/register',
     { schema: { body: registrationSchema } },
     async (req, reply) => {
+      const retryAfter = consumeAuthAttempt('register:' + req.ip);
+      if (retryAfter > 0) {
+        return reply.header('Retry-After', String(retryAfter))
+          .code(429).send({ error: 'Too many registration attempts. Try again later.' });
+      }
+
       const input = registrationSchema.parse(req.body);
       const email = input.email.toLowerCase();
 
@@ -110,6 +139,12 @@ export function registerAuthRoutes(app: FastifyInstance) {
     '/auth/sign-in',
     { schema: { body: credentialsSchema } },
     async (req, reply) => {
+      const retryAfter = consumeAuthAttempt('sign-in:' + req.ip);
+      if (retryAfter > 0) {
+        return reply.header('Retry-After', String(retryAfter))
+          .code(429).send({ error: 'Too many sign-in attempts. Try again later.' });
+      }
+
       const input = credentialsSchema.parse(req.body);
       const user = await prisma.user.findUnique({
         where: { email: input.email.toLowerCase() },
