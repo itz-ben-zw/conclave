@@ -1,6 +1,6 @@
 'use client';
 
-import { getRoom, sendMessage, startRoom, pauseRoom, resumeRoom, stopRoom, getRoomStatus, getAgents, addAgentToRoom, removeAgentFromRoom } from '@/lib/api';
+import { getRoom, sendMessage, startRoom, pauseRoom, resumeRoom, stopRoom, getRoomStatus, getAgents, addAgentToRoom, removeAgentFromRoom, getRoomMemories, createRoomMemory, deleteRoomMemory } from '@/lib/api';
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -16,10 +16,15 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
   const [roomAgents, setRoomAgents] = React.useState<any[]>([]);
   const [selectedAgent, setSelectedAgent] = React.useState('');
   const [agentError, setAgentError] = React.useState('');
+  const [roomMemories, setRoomMemories] = React.useState<any[]>([]);
+  const [newRoomMemory, setNewRoomMemory] = React.useState('');
+  const [memoryError, setMemoryError] = React.useState('');
+  const [savingMemory, setSavingMemory] = React.useState(false);
 
   React.useEffect(() => {
     loadRoom();
     loadStatus();
+    loadRoomMemories();
     getAgents().then(setAvailableAgents).catch((err) => {
       if (err instanceof Error && err.message === 'Not authenticated') router.replace('/login');
       else console.error(err);
@@ -33,6 +38,7 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
     es.onmessage = () => {
       void loadRoom();
       void loadStatus();
+      void loadRoomMemories();
     };
     return () => es.close();
   }, [roomId, router]);
