@@ -1,6 +1,11 @@
+import { createHash } from 'node:crypto';
 import { prisma } from './db';
 
 const DEFAULT_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function hashSessionId(sessionId: string): string {
+  return createHash('sha256').update(sessionId).digest('hex');
+}
 
 /**
  * Persists Fastify sessions in PostgreSQL rather than the process-local
@@ -22,9 +27,9 @@ export const prismaSessionStore = {
       : new Date(Date.now() + DEFAULT_SESSION_TTL_MS);
 
     prisma.session.upsert({
-      where: { sessionToken: sessionId },
+      where: { sessionToken: hashSessionId(sessionId) },
       create: {
-        sessionToken: sessionId,
+        sessionToken: hashSessionId(sessionId),
         userId: session.userId,
         expires,
       },
