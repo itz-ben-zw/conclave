@@ -9,6 +9,7 @@ on:
     branches:
       - master
       - fix/phase-2-foundation
+      - fix/conclave-final-stabilization
   pull_request:
     branches:
       - master
