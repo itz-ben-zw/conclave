@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { createAgent, getAgents } from '@/lib/api';
+import { createAgent, getAgents, getAgentMemories, createAgentMemory, deleteAgentMemory } from '@/lib/api';
 
 type Agent = {
   id: string;
@@ -22,6 +22,10 @@ export default function AgentsPage() {
   const [systemPrompt, setSystemPrompt] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
+  const [expandedAgentId, setExpandedAgentId] = React.useState<string | null>(null);
+  const [agentMemories, setAgentMemories] = React.useState<any[]>([]);
+  const [memoryDraft, setMemoryDraft] = React.useState('');
+  const [memoryError, setMemoryError] = React.useState('');
 
   React.useEffect(() => {
     getAgents()
