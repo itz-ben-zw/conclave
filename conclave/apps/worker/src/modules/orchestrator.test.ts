@@ -127,6 +127,9 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
     roomMemory: { async findMany() { return []; } },
 
     message: {
+      async findUnique({ where }: any) {
+        return messages.find((message) => message.idempotencyKey === where.idempotencyKey) ?? null;
+      },
       async findMany({ where, take }: any) {
         return messages
           .filter((message) => message.roomId === where.roomId)
@@ -301,5 +304,73 @@ describe('runOrchestrationCycle', () => {
     const [run] = mockPrisma.getRoomAgentRuns(roomId);
     expect(run.status).toBe('failed');
     expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+  });
+
+  it('reconciles a persisted message without calling the provider again', async () => {
+    const { roomRunId, roomId, agentAId } = await mockPrisma.seedRoomWithTwoAgents();
+    const idempotencyKey = `run:${roomRunId}:1`;
+    const run = await mockPrisma.agentRunCreate({
+      data: {
+        agentId: agentAId,
+        roomId,
+        status: 'running',
+        idempotencyKey,
+        startedAt: new Date(),
+      },
+    });
+    await mockPrisma.messageCreate({
+      data: {
+        roomId,
+        senderType: 'agent',
+        senderId: agentAId,
+        content: 'Already persisted response',
+        providerRequestId: 'provider-response-id',
+        idempotencyKey,
+      },
+    });
+
+    const result = await runOrchestrationCycle(roomRunId);
+
+    expect(result).toMatchObject({ spoke: true, agentName: 'ChatGPT' });
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(1);
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].id).toBe(run.id);
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('completed');
+    expect(mockPrisma.getRoomMessages(roomId)).toHaveLength(1);
+  });
+
+  it('refuses to start when the supplied worker does not own the lease', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    const roomRun = mockPrisma.getRoomRun(roomRunId);
+    roomRun.lockOwner = 'worker-owner';
+    roomRun.lockExpiresAt = new Date(Date.now() + 20_000);
+
+    const result = await runOrchestrationCycle(roomRunId, 'worker-other');
+
+    expect(result).toEqual({ spoke: false, reason: 'worker lease not owned' });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('does not persist a provider response after the worker loses its lease', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    const roomRun = mockPrisma.getRoomRun(roomRunId);
+    roomRun.lockOwner = 'worker-owner';
+    roomRun.lockExpiresAt = new Date(Date.now() + 20_000);
+
+    mockCreate.mockImplementationOnce(async () => {
+      roomRun.lockOwner = 'worker-other';
+      return {
+        id: 'resp_after_lease_loss',
+        output_text: 'Must not be persisted',
+        usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+      };
+    });
+
+    await expect(runOrchestrationCycle(roomRunId, 'worker-owner'))
+      .rejects.toThrow('Worker lease was lost');
+
+    expect(mockPrisma.getRoomMessages(roomId)).toHaveLength(0);
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('running');
   });
 });
