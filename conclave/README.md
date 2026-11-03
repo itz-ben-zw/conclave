@@ -84,7 +84,7 @@ The API integration test requires a reachable PostgreSQL database. CI provisions
 - Autonomous start, pause, resume and stop controls.
 - Round-robin agent scheduling.
 - OpenAI, Gemini and Anthropic provider adapters.
-- Persistent agent-private, user and room-shared memories.
+- Persistent agent-private, user and room-shared memories with management UI.
 - Memory expiry, source and confidence metadata.
 - Persisted room events delivered over SSE.
 - Worker room leases and turn recovery.
@@ -94,7 +94,7 @@ The API integration test requires a reachable PostgreSQL database. CI provisions
 - Provider keys currently come from server environment variables and are shared by the deployment. Per-user encrypted provider credentials are not implemented.
 - Google OAuth, email verification and password recovery are not implemented.
 - Authentication throttling is process-local. Multi-instance production deployments need a shared rate limiter.
-- Memory can be created and managed through the API, but there is not yet a full memory-management UI or automatic memory extraction.
+- Memory management UI is manual. Automatic memory extraction is not implemented.
 - Memory retrieval currently uses recent entries, not semantic/vector search.
 - The worker persists each completed turn transactionally, but an external provider call can be repeated if a worker crashes after the provider responds and before the database transaction commits.
 - The database is currently managed with `prisma db push`. A reviewed migration baseline is required before production deployment.
