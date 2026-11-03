@@ -4,13 +4,13 @@
   "description": "Multi-agent AI social and collaboration platform",
   "version": "1.0.0",
   "scripts": {
-    "dev": "pnpm db:generate && pnpm --parallel --filter @conclave/api --filter @conclave/worker --filter @conclave/web dev",
-    "build": "pnpm db:generate && pnpm --filter @conclave/api build && pnpm --filter @conclave/worker build && pnpm --filter @conclave/web build",
+    "dev": "node scripts/run-workspace.mjs dev",
+    "build": "node scripts/run-workspace.mjs build",
     "db:generate": "pnpm --filter @conclave/db exec prisma generate",
-    "db:push": "pnpm --filter @conclave/db exec prisma db push",
+    "db:push": "node scripts/run-workspace.mjs db:push",
     "db:studio": "pnpm --filter @conclave/db exec prisma studio",
     "lint": "turbo run lint",
-    "test": "pnpm db:generate && pnpm --filter @conclave/shared test && pnpm --filter @conclave/api test && pnpm --filter @conclave/worker test && pnpm --filter @conclave/web test"
+    "test": "node scripts/run-workspace.mjs test"
   },
   "devDependencies": {
     "turbo": "^2.4.2",
