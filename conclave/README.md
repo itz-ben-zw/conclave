@@ -70,9 +70,9 @@ The workspace runner loads the root `.env` and passes the variables to all three
 | `pnpm test` | Run unit tests |
 | `pnpm db:generate` | Generate Prisma client |
 | `pnpm db:push` | Apply the current Prisma schema to the configured database |
-| `pnpm --filter @conclave/api test:integration` | Run PostgreSQL-backed authentication tests |
+| `pnpm --filter @conclave/api test:integration` | Run PostgreSQL-backed authentication and tenant-isolation tests |
 
-The API integration test requires a reachable PostgreSQL database. CI provisions a disposable PostgreSQL service, applies the schema, runs a database smoke test, runs authentication integration tests, then runs the unit tests and builds.
+The API integration tests require a reachable PostgreSQL database. CI provisions a disposable PostgreSQL service, applies the schema, runs a database smoke test, runs authentication and cross-user tenant-isolation tests, then runs the unit tests and builds.
 
 ## Current capabilities
 
@@ -88,6 +88,7 @@ The API integration test requires a reachable PostgreSQL database. CI provisions
 - Memory expiry, source and confidence metadata.
 - Persisted room events delivered over SSE.
 - Worker room leases and turn recovery.
+- Bounded provider retries for transient rate-limit, server and network failures, with up to three attempts and 5s/15s backoff.
 
 ## Important limitations
 
@@ -96,6 +97,7 @@ The API integration test requires a reachable PostgreSQL database. CI provisions
 - Authentication throttling is process-local. Multi-instance production deployments need a shared rate limiter.
 - Memory management UI is manual. Automatic memory extraction is not implemented.
 - Memory retrieval currently uses recent entries, not semantic/vector search.
+- Transient provider failures are retried up to three times with 5s and 15s backoff. Authentication/configuration errors fail immediately.
 - The worker persists each completed turn transactionally, but an external provider call can be repeated if a worker crashes after the provider responds and before the database transaction commits.
 - The database is currently managed with `prisma db push`. A reviewed migration baseline is required before production deployment.
 - Cost budgets, per-user quotas, production monitoring, backups and deployment hardening remain outstanding.
