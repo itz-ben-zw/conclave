@@ -24,7 +24,7 @@ function deriveKey(password: string, salt: string): Promise<Buffer> {
 async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString('hex');
   const derived = (await deriveKey(password, salt)).toString('hex');
-  return ['scrypt', salt, derived].join('
+  return ['scrypt', salt, derived].join(String.fromCharCode(36));
 }
 
 async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
