@@ -5,9 +5,11 @@ import session from '@fastify/session';
 import { validatorCompiler, serializerCompiler } from 'fastify-type-provider-zod';
 import { env } from './lib/env';
 import { prismaSessionStore } from './lib/session-store';
+import { InMemoryRateLimiter } from './lib/rate-limit';
 import { registerRoutes } from './routes';
 
 export function buildApp() {
+  const rateLimiter = new InMemoryRateLimiter(120, 60_000);
   const app = fastify({
     logger: true,
     trustProxy: env.TRUST_PROXY === 'true',
@@ -55,6 +57,26 @@ export function buildApp() {
   });
 
   app.register(async (api) => {
+    api.addHook('preHandler', async (request, reply) => {
+      if (request.method === 'OPTIONS') return;
+
+      const userId = request.session?.userId;
+      const key = userId ? `user:${userId}` : `ip:${request.ip}`;
+      const decision = rateLimiter.consume(key);
+
+      reply.header('X-RateLimit-Limit', String(decision.limit));
+      reply.header('X-RateLimit-Remaining', String(decision.remaining));
+      reply.header('X-RateLimit-Reset', String(Math.ceil(decision.resetAt / 1_000)));
+
+      if (!decision.allowed) {
+        reply.header('Retry-After', String(decision.retryAfterSeconds));
+        return reply.code(429).send({
+          error: 'Too many requests',
+          retryAfterSeconds: decision.retryAfterSeconds,
+        });
+      }
+    });
+
     registerRoutes(api);
   }, { prefix: '/api/v1' });
 
