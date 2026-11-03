@@ -1,6 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { CreateMemorySchema, UpdateMemorySchema } from '@conclave/shared';
+import {
+  CreateMemorySchema,
+  CreateUserMemorySchema,
+  UpdateMemorySchema,
+  UpdateUserMemorySchema,
+} from '@conclave/shared';
 import { prisma } from '../lib/db';
 
 export function registerMemoryRoutes(app: FastifyInstance) {
@@ -96,7 +101,10 @@ export function registerMemoryRoutes(app: FastifyInstance) {
     if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
 
     const memories = await prisma.userMemory.findMany({
-      where: { userId },
+      where: {
+        userId,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
       orderBy: { createdAt: 'desc' },
     });
     return memories;
