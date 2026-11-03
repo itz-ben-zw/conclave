@@ -7,6 +7,7 @@ import Link from 'next/link';
 
 export default function RoomPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: roomId } = React.use(params);
+  const router = useRouter();
   const [messages, setMessages] = React.useState<any[]>([]);
   const [content, setContent] = React.useState('');
   const [status, setStatus] = React.useState<any>(null);
