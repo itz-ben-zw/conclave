@@ -2,8 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { GenerateRequest, ProviderConfig, StreamChunk } from '../contracts';
 import { OpenAIProvider, OpenAIProviderFactory } from './openai';
 
-const mockCreate = vi.fn();
-const mockModelsList = vi.fn();
+const { mockCreate, mockModelsList } = vi.hoisted(() => ({
+  mockCreate: vi.fn(),
+  mockModelsList: vi.fn(),
+}));
 
 vi.mock('openai', () => {
   return {
@@ -202,7 +204,9 @@ describe('OpenAIProvider', () => {
       });
       const provider = new OpenAIProvider(baseConfig);
       await provider.generate(baseRequest);
-      expect(baseRequest.idempotencyKey).toBe('test-idempotency-key-001');
+      expect(mockCreate.mock.calls[0][1]).toMatchObject({
+        idempotencyKey: 'test-idempotency-key-001',
+      });
     });
   });
 });
