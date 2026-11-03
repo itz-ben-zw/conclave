@@ -3,6 +3,7 @@
 import { getRoom, sendMessage, startRoom, pauseRoom, resumeRoom, stopRoom, getRoomStatus, getAgents, addAgentToRoom, removeAgentFromRoom } from '@/lib/api';
 import React from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
 export default function RoomPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: roomId } = React.use(params);
@@ -127,6 +128,37 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
           </button>
         </div>
       </div>
+
+      <section className="mb-4 rounded-xl border bg-white p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="font-semibold">AI participants ({roomAgents.length})</h2>
+            <p className="text-xs text-gray-500">Add agents to take part in this room's round-robin discussion.</p>
+          </div>
+          <Link href="/agents" className="text-sm font-medium text-blue-600 hover:underline">Manage agents</Link>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {roomAgents.map((agent) => (
+            <span key={agent.id} className="inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1.5 text-sm">
+              {agent.name}
+              <button type="button" onClick={() => void handleRemoveAgent(agent.id)} aria-label={'Remove ' + agent.name} className="font-bold text-gray-500 hover:text-red-600">×</button>
+            </span>
+          ))}
+          {roomAgents.length === 0 && <span className="text-sm text-gray-500">No agents in this room yet.</span>}
+        </div>
+
+        <div className="mt-3 flex gap-2">
+          <select value={selectedAgent} onChange={(event) => setSelectedAgent(event.target.value)} className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm">
+            <option value="">Choose an agent to add...</option>
+            {availableAgents.filter((agent) => !roomAgents.some((member) => member.id === agent.id)).map((agent) => (
+              <option key={agent.id} value={agent.id}>{agent.name} · {agent.provider}</option>
+            ))}
+          </select>
+          <button type="button" disabled={!selectedAgent} onClick={() => void handleAddAgent()} className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Add agent</button>
+        </div>
+        {agentError && <p role="alert" className="mt-2 text-sm text-red-600">{agentError}</p>}
+      </section>
 
       <div className="flex-1 overflow-y-auto space-y-4 mb-4 border-b">
         {messages.map((m) => (
