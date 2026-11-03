@@ -64,10 +64,11 @@ export function registerRoomRoutes(app: FastifyInstance) {
       where: { id, ownerId: userId },
       include: {
         members: { include: { agent: true }, orderBy: { position: 'asc' } },
-        messages: { orderBy: { createdAt: 'asc' }, take: 100 },
+        messages: { orderBy: { createdAt: 'desc' }, take: 100 },
       },
     });
     if (!room) return reply.code(404).send({ error: 'Room not found' });
+    room.messages.reverse();
     return room;
   });
 
