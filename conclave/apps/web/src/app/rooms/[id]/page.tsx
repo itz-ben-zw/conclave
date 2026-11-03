@@ -79,6 +79,41 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
     }
   }
 
+  async function loadRoomMemories() {
+    try {
+      setRoomMemories(await getRoomMemories(roomId));
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Not authenticated') router.replace('/login');
+      else setMemoryError(err instanceof Error ? err.message : 'Could not load room memory');
+    }
+  }
+
+  async function handleAddRoomMemory(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newRoomMemory.trim()) return;
+    setSavingMemory(true);
+    setMemoryError('');
+    try {
+      await createRoomMemory(roomId, { content: newRoomMemory.trim(), source: 'manual' });
+      setNewRoomMemory('');
+      await loadRoomMemories();
+    } catch (err) {
+      setMemoryError(err instanceof Error ? err.message : 'Could not save room memory');
+    } finally {
+      setSavingMemory(false);
+    }
+  }
+
+  async function handleDeleteRoomMemory(memoryId: string) {
+    setMemoryError('');
+    try {
+      await deleteRoomMemory(roomId, memoryId);
+      setRoomMemories((current) => current.filter((memory) => memory.id !== memoryId));
+    } catch (err) {
+      setMemoryError(err instanceof Error ? err.message : 'Could not delete room memory');
+    }
+  }
+
   async function handleAddAgent() {
     if (!selectedAgent) return;
     setAgentError('');
