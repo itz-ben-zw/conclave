@@ -2,6 +2,7 @@
 
 import { getRoom, sendMessage, startRoom, pauseRoom, resumeRoom, stopRoom, getRoomStatus } from '@/lib/api';
 import React from 'react';
+import { useRouter } from 'next/navigation';
 
 export default function RoomPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: roomId } = React.use(params);
@@ -31,7 +32,8 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
       const data = await getRoom(roomId);
       setMessages(data.messages || []);
     } catch (err) {
-      console.error(err);
+      if (err instanceof Error && err.message === 'Not authenticated') router.replace('/login');
+      else console.error(err);
     }
   }
 
@@ -40,7 +42,8 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
       const data = await getRoomStatus(roomId);
       setStatus(data);
     } catch (err) {
-      console.error(err);
+      if (err instanceof Error && err.message === 'Not authenticated') router.replace('/login');
+      else console.error(err);
     }
   }
 
