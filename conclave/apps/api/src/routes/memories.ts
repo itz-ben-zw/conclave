@@ -110,6 +110,63 @@ export function registerMemoryRoutes(app: FastifyInstance) {
     return memories;
   });
 
+  app.post(
+    '/users/me/memories',
+    { schema: { body: CreateUserMemorySchema } },
+    async (req, reply) => {
+      const userId = (req.session as any)?.userId;
+      if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
+
+      const data = CreateUserMemorySchema.parse(req.body);
+      const memory = await prisma.userMemory.create({
+        data: {
+          userId,
+          content: data.content,
+          confidence: data.confidence,
+          source: data.source,
+          visibility: data.visibility,
+          expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
+        },
+      });
+      return reply.code(201).send(memory);
+    }
+  );
+
+  app.patch('/users/me/memories/:memoryId', async (req, reply) => {
+    const userId = (req.session as any)?.userId;
+    if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
+
+    const { memoryId } = req.params as { memoryId: string };
+    const parsed = UpdateUserMemorySchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.message });
+
+    const data = parsed.data;
+    const updated = await prisma.userMemory.updateMany({
+      where: { id: memoryId, userId },
+      data: {
+        content: data.content,
+        confidence: data.confidence,
+        source: data.source,
+        visibility: data.visibility,
+        expiresAt: data.expiresAt === undefined
+          ? undefined
+          : data.expiresAt === null ? null : new Date(data.expiresAt),
+      },
+    });
+    if (updated.count === 0) return reply.code(404).send({ error: 'Memory not found' });
+    return prisma.userMemory.findUnique({ where: { id: memoryId } });
+  });
+
+  app.delete('/users/me/memories/:memoryId', async (req, reply) => {
+    const userId = (req.session as any)?.userId;
+    if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
+
+    const { memoryId } = req.params as { memoryId: string };
+    const removed = await prisma.userMemory.deleteMany({ where: { id: memoryId, userId } });
+    if (removed.count === 0) return reply.code(404).send({ error: 'Memory not found' });
+    return { ok: true };
+  });
+
   app.patch('/users/me/memory-settings', async (req, reply) => {
     const userId = (req.session as any)?.userId;
     if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
