@@ -1,20 +1,137 @@
 import type { FastifyInstance } from 'fastify';
+import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
+import { prisma } from '../lib/db';
+
+const credentialsSchema = z.object({
+  email: z.string().trim().email().max(254),
+  password: z.string().min(12).max(128),
+});
+
+const registrationSchema = credentialsSchema.extend({
+  name: z.string().trim().min(1).max(100).optional(),
+});
+
+function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(password, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string): boolean {
+  const [algorithm, salt, hash] = storedHash.split('$');
+  if (algorithm !== 'scrypt' || !salt || !hash || !/^[a-f0-9]{128}$/i.test(hash)) {
+    return false;
+  }
+
+  const actual = scryptSync(password, salt, 64);
+  const expected = Buffer.from(hash, 'hex');
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+function regenerateSession(session: any): Promise<void> {
+  return new Promise((resolve, reject) => {
+    session.regenerate((error?: Error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+}
+
+function destroySession(session: any): Promise<void> {
+  return new Promise((resolve, reject) => {
+    session.destroy((error?: Error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+}
 
 export function registerAuthRoutes(app: FastifyInstance) {
+  app.post(
+    '/auth/register',
+    { schema: { body: registrationSchema } },
+    async (req, reply) => {
+      const input = registrationSchema.parse(req.body);
+      const email = input.email.toLowerCase();
+
+      try {
+        const user = await prisma.user.create({
+          data: {
+            email,
+            name: input.name,
+            passwordHash: hashPassword(input.password),
+          },
+          select: { id: true, email: true, name: true, image: true },
+        });
+
+        await regenerateSession(req.session);
+        req.session.userId = user.id;
+
+        return reply.code(201).send({ user });
+      } catch (error) {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          error.code === 'P2002'
+        ) {
+          return reply.code(409).send({ error: 'An account with this email already exists' });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.post(
+    '/auth/sign-in',
+    { schema: { body: credentialsSchema } },
+    async (req, reply) => {
+      const input = credentialsSchema.parse(req.body);
+      const user = await prisma.user.findUnique({
+        where: { email: input.email.toLowerCase() },
+      });
+
+      if (!user?.passwordHash || !verifyPassword(input.password, user.passwordHash)) {
+        return reply.code(401).send({ error: 'Invalid email or password' });
+      }
+
+      await regenerateSession(req.session);
+      req.session.userId = user.id;
+
+      return {
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          image: user.image,
+        },
+      };
+    }
+  );
+
   app.get('/auth/session', async (req, reply) => {
-    const session = req.session;
-    if (!session || !session.userId) {
+    const userId = req.session?.userId;
+    if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, name: true, image: true },
+    });
+    if (!user) {
+      await destroySession(req.session);
       return reply.code(401).send({ error: 'Not authenticated' });
     }
-    return { user: { id: session.userId } };
+
+    return { user };
   });
 
   app.post('/auth/sign-out', async (req, reply) => {
-    await req.session.destroy();
+    if (req.session) await destroySession(req.session);
     return { ok: true };
   });
 
   app.get('/auth/providers', async () => {
-    return { providers: ['google', 'email'] };
+    return { providers: ['email_password'] };
   });
 }
