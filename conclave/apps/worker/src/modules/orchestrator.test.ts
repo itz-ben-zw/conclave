@@ -505,4 +505,109 @@ describe('runOrchestrationCycle', () => {
     expect(mockPrisma.getRoomMessages(roomId)).toHaveLength(0);
     expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('running');
   });
+
+  it('schedules a bounded retry for a rate-limited provider response', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockCreate.mockRejectedValueOnce(Object.assign(new Error('Rate limit exceeded'), { status: 429 }));
+
+    await expect(runOrchestrationCycle(roomRunId)).rejects.toThrow('Rate limit exceeded');
+
+    const [agentRun] = mockPrisma.getRoomAgentRuns(roomId);
+    expect(agentRun.status).toBe('retrying');
+    expect(agentRun.attemptCount).toBe(1);
+    expect(agentRun.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
+    expect(agentRun.lastError).toContain('Rate limit exceeded');
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+    expect(mockPrisma.getRoomRun(roomRunId).status).toBe('running');
+  });
+
+  it('does not call the provider before a scheduled retry becomes due', async () => {
+    const { roomRunId, roomId, agentAId } = await mockPrisma.seedRoomWithTwoAgents();
+    await mockPrisma.agentRunCreate({
+      data: {
+        agentId: agentAId,
+        roomId,
+        status: 'retrying',
+        idempotencyKey: `run:${roomRunId}:1:1`,
+        attemptCount: 1,
+        nextAttemptAt: new Date(Date.now() + 30_000),
+        lastError: 'Temporary rate limit',
+      },
+    });
+
+    const result = await runOrchestrationCycle(roomRunId);
+
+    expect(result.reason).toBe('provider retry scheduled');
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('retrying');
+  });
+
+  it('retries a due provider attempt and clears retry state on success', async () => {
+    const { roomRunId, roomId, agentAId } = await mockPrisma.seedRoomWithTwoAgents();
+    await mockPrisma.agentRunCreate({
+      data: {
+        agentId: agentAId,
+        roomId,
+        status: 'retrying',
+        idempotencyKey: `run:${roomRunId}:1:1`,
+        attemptCount: 1,
+        nextAttemptAt: new Date(Date.now() - 1_000),
+        lastError: 'Temporary rate limit',
+      },
+    });
+    mockCreate.mockResolvedValueOnce({
+      id: 'retry_success',
+      output_text: 'Recovered response',
+      usage: { input_tokens: 2, output_tokens: 3, total_tokens: 5 },
+    });
+
+    const result = await runOrchestrationCycle(roomRunId);
+
+    const [agentRun] = mockPrisma.getRoomAgentRuns(roomId);
+    expect(result.spoke).toBe(true);
+    expect(agentRun.status).toBe('completed');
+    expect(agentRun.attemptCount).toBe(2);
+    expect(agentRun.nextAttemptAt).toBeNull();
+    expect(agentRun.lastError).toBeNull();
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(1);
+  });
+
+  it('stops retrying after the configured maximum number of provider attempts', async () => {
+    const { roomRunId, roomId, agentAId } = await mockPrisma.seedRoomWithTwoAgents();
+    await mockPrisma.agentRunCreate({
+      data: {
+        agentId: agentAId,
+        roomId,
+        status: 'retrying',
+        idempotencyKey: `run:${roomRunId}:1:1`,
+        attemptCount: 2,
+        nextAttemptAt: new Date(Date.now() - 1_000),
+        lastError: 'Previous temporary failure',
+      },
+    });
+    mockCreate.mockRejectedValueOnce(Object.assign(new Error('Provider unavailable'), { status: 503 }));
+
+    await expect(runOrchestrationCycle(roomRunId)).rejects.toThrow('Provider unavailable');
+
+    const [agentRun] = mockPrisma.getRoomAgentRuns(roomId);
+    expect(agentRun.status).toBe('failed');
+    expect(agentRun.attemptCount).toBe(3);
+    expect(agentRun.nextAttemptAt).toBeNull();
+
+    await runOrchestrationCycle(roomRunId);
+    expect(mockPrisma.getRoomRun(roomRunId).status).toBe('failed');
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+  });
+
+  it('does not retry non-transient authentication failures', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockCreate.mockRejectedValueOnce(Object.assign(new Error('Invalid API key'), { status: 401 }));
+
+    await expect(runOrchestrationCycle(roomRunId)).rejects.toThrow('Invalid API key');
+
+    const [agentRun] = mockPrisma.getRoomAgentRuns(roomId);
+    expect(agentRun.status).toBe('failed');
+    expect(agentRun.attemptCount).toBe(1);
+    expect(agentRun.nextAttemptAt).toBeNull();
+  });
 });
