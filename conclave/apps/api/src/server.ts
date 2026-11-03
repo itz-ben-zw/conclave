@@ -17,17 +17,13 @@ export function buildApp() {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  app.setErrorHandler((error: unknown, request, reply) => {
-    const isZodError = error instanceof Error && error.name === 'ZodError';
-    const isFastifyValidationError =
-      typeof error === 'object' && error !== null && 'validation' in error;
-
-    if (isZodError || isFastifyValidationError) {
-      const details = error instanceof Error ? error.message : 'Request validation failed';
-      return reply.code(400).send({ error: 'Invalid request', details });
+  app.setErrorHandler((error, request, reply) => {
+    const err = error as Error & { validation?: unknown };
+    if (err.name === 'ZodError' || err.validation) {
+      return reply.code(400).send({ error: 'Invalid request', details: err.message });
     }
 
-    app.log.error({ err: error, requestId: request.id }, 'Unhandled API error');
+    app.log.error({ err, requestId: request.id }, 'Unhandled API error');
     return reply.code(500).send({ error: 'Internal server error' });
   });
 
