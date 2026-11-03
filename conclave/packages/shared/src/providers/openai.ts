@@ -35,6 +35,8 @@ export class OpenAIProvider implements AIProvider {
         instructions: request.systemPrompt || undefined,
         max_output_tokens: request.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
         temperature: request.temperature ?? DEFAULT_TEMPERATURE,
+      }, {
+        idempotencyKey: request.idempotencyKey,
       });
       const latencyMs = Date.now() - startTime;
       const content = response.output_text ?? '';
@@ -68,6 +70,8 @@ export class OpenAIProvider implements AIProvider {
         max_output_tokens: request.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
         temperature: request.temperature ?? DEFAULT_TEMPERATURE,
         stream: true,
+      }, {
+        idempotencyKey: request.idempotencyKey,
       });
       for await (const chunk of stream) {
         const event = chunk as unknown as Record<string, unknown>;
