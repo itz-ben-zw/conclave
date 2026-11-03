@@ -158,12 +158,7 @@ export async function runOrchestrationCycle(
       await assertLease(tx);
       await tx.roomRun.update({
         where: { id: roomRunId },
-        data: {
-          status: 'completed',
-          completedAt: new Date(),
-          nextAttemptAt: null,
-          lastError: null,
-        },
+        data: { status: 'completed', completedAt: new Date() },
       });
       await tx.room.update({
         where: { id: room.id },
