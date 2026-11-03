@@ -49,6 +49,23 @@ export const CreateMemorySchema = z.object({
   expiresAt: z.string().datetime().optional(),
 });
 
+export const UpdateMemorySchema = z.object({
+  content: z.string().min(1).max(5000).optional(),
+  confidence: z.number().min(0).max(1).optional(),
+  source: z.string().min(1).max(100).optional(),
+  expiresAt: z.string().datetime().nullable().optional(),
+}).strict().refine((value) => Object.keys(value).length > 0, {
+  message: 'At least one memory field must be provided',
+});
+
+export const CreateUserMemorySchema = CreateMemorySchema.extend({
+  visibility: z.enum(['private', 'agents', 'all']).default('agents'),
+});
+
+export const UpdateUserMemorySchema = UpdateMemorySchema.extend({
+  visibility: z.enum(['private', 'agents', 'all']).optional(),
+});
+
 export type CreateRoomInput = z.infer<typeof CreateRoomSchema>;
 export type UpdateRoomInput = z.infer<typeof UpdateRoomSchema>;
 export type CreateAgentInput = z.infer<typeof CreateAgentSchema>;
