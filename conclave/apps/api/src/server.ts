@@ -17,6 +17,15 @@ export function buildApp() {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
+  app.setErrorHandler((error, request, reply) => {
+    if (error.name === 'ZodError' || 'validation' in error) {
+      return reply.code(400).send({ error: 'Invalid request', details: error.message });
+    }
+
+    app.log.error({ err: error, requestId: request.id }, 'Unhandled API error');
+    return reply.code(500).send({ error: 'Internal server error' });
+  });
+
   app.register(cors, {
     origin: env.FRONTEND_URL,
     credentials: true,
