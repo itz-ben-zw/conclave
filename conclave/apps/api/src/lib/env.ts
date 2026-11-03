@@ -4,7 +4,8 @@ const schema = z.object({
   DATABASE_URL: z.string().url(),
   PORT: z.string().optional(),
   FRONTEND_URL: z.string().url(),
-  SESSION_SECRET: z.string().min(16),
+  // @fastify/session requires a signing secret of at least 32 characters.
+  SESSION_SECRET: z.string().min(32),
   NEXTAUTH_SECRET: z.string().optional(),
   NEXTAUTH_URL: z.string().url().optional(),
   OPENAI_API_KEY: z.string().optional(),
