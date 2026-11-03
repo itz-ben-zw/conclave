@@ -111,3 +111,37 @@ export async function registerAccount(email: string, password: string, name?: st
 export async function signOut() {
   return apiRequest('/auth/sign-out', { method: 'POST' });
 }
+
+export async function getAgents() {
+  return apiRequest('/agents');
+}
+
+export async function createAgent(data: {
+  name: string;
+  provider: 'openai' | 'gemini' | 'anthropic';
+  model: string;
+  systemPrompt?: string;
+  personality?: string;
+}) {
+  return apiRequest('/agents', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function getRoomAgents(roomId: string) {
+  return apiRequest(`/rooms/${roomId}/agents`);
+}
+
+export async function addAgentToRoom(roomId: string, agentId: string, position = 0) {
+  return apiRequest(`/rooms/${roomId}/agents`, {
+    method: 'POST',
+    body: JSON.stringify({ agentId, position, enabled: true }),
+  });
+}
+
+export async function removeAgentFromRoom(roomId: string, agentId: string) {
+  return apiRequest(`/rooms/${roomId}/agents/${agentId}`, {
+    method: 'DELETE',
+  });
+}
