@@ -4,7 +4,7 @@ import { prisma } from '../lib/db';
 import { buildApp } from '../server';
 
 describe('email/password authentication integration', () => {
-  let app: FastifyInstance;
+  let app: FastifyInstance | undefined;
   const email = 'conclave-auth-' + Date.now() + '@example.test';
   const password = 'correct-horse-battery-staple-2026';
 
@@ -14,13 +14,14 @@ describe('email/password authentication integration', () => {
   });
 
   afterAll(async () => {
-    await app.close();
+    if (app) await app.close();
     await prisma.user.deleteMany({ where: { email } });
     await prisma.$disconnect();
   });
 
   it('registers, restores, signs out and signs back in with a persistent session', async () => {
-    const registration = await app.inject({
+    const server = app!;
+    const registration = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
       payload: { email, password, name: 'Integration Test' },
