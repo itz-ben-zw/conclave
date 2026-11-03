@@ -44,6 +44,7 @@ async function renewLock(roomRunId: string): Promise<boolean> {
       id: roomRunId,
       status: 'running',
       lockOwner: WORKER_ID,
+      lockExpiresAt: { gt: now },
     },
     data: {
       lockExpiresAt: expiry,
@@ -84,7 +85,7 @@ async function processRoom(roomRunId: string): Promise<void> {
   }, HEARTBEAT_INTERVAL_MS);
 
   try {
-    await runOrchestrationCycle(roomRunId);
+    await runOrchestrationCycle(roomRunId, WORKER_ID);
   } catch (err) {
     console.error(`Orchestration error for roomRun ${roomRunId}:`, err);
   } finally {
