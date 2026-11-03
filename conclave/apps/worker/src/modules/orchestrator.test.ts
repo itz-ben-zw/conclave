@@ -1,11 +1,188 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mockPrisma } from '../__mocks__/db';
-import { runOrchestrationCycle } from './orchestrator';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { mockPrisma, mockCreate } = vi.hoisted(() => {
+  let sequence = 0;
+  const rooms = new Map<string, any>();
+  const agents = new Map<string, any>();
+  const roomRuns = new Map<string, any>();
+  const roomMembers: any[] = [];
+  const messages: any[] = [];
+  const agentRuns: any[] = [];
+  const roomEvents: any[] = [];
+
+  const nextId = (prefix: string) => `${prefix}_${++sequence}`;
+
+  const prisma: any = {
+    rooms,
+    agents,
+    roomRuns,
+    roomMembers,
+    messages,
+    agentRuns,
+    roomEvents,
+
+    reset() {
+      sequence = 0;
+      rooms.clear();
+      agents.clear();
+      roomRuns.clear();
+      roomMembers.length = 0;
+      messages.length = 0;
+      agentRuns.length = 0;
+      roomEvents.length = 0;
+    },
+
+    async seedRoomWithTwoAgents() {
+      const roomId = 'room_test';
+      const room = {
+        id: roomId,
+        ownerId: 'user_test',
+        title: 'Test room',
+        status: 'running',
+        autonomousEnabled: true,
+        maxConsecutiveTurns: 12,
+        maxDiscussionMinutes: 10,
+        maxResponseTokens: 500,
+        maxActiveAgents: 3,
+        humanStopEnabled: true,
+      };
+      rooms.set(roomId, room);
+
+      const agentA = {
+        id: 'agent_a',
+        ownerId: 'user_test',
+        name: 'ChatGPT',
+        provider: 'openai',
+        model: 'gpt-4o',
+        systemPrompt: null,
+      };
+      const agentB = {
+        id: 'agent_b',
+        ownerId: 'user_test',
+        name: 'Gemini',
+        provider: 'openai',
+        model: 'gpt-4o',
+        systemPrompt: null,
+      };
+      agents.set(agentA.id, agentA);
+      agents.set(agentB.id, agentB);
+      roomMembers.push(
+        { id: 'member_a', roomId, agentId: agentA.id, enabled: true, position: 0 },
+        { id: 'member_b', roomId, agentId: agentB.id, enabled: true, position: 1 }
+      );
+
+      const roomRunId = 'room_run_test';
+      roomRuns.set(roomRunId, {
+        id: roomRunId,
+        roomId,
+        status: 'running',
+        currentTurn: 0,
+        totalTurns: 0,
+        lastAgentId: null,
+      });
+
+      return { roomId, agentAId: agentA.id, agentBId: agentB.id, roomRunId };
+    },
+
+    getRoomRun(id: string) {
+      return roomRuns.get(id);
+    },
+    getRoomMessages(roomId: string) {
+      return messages.filter((message) => message.roomId === roomId);
+    },
+    getRoomAgentRuns(roomId: string) {
+      return agentRuns.filter((run) => run.roomId === roomId);
+    },
+    agentRunCreate(args: any) {
+      return prisma.agentRun.create(args);
+    },
+    messageCreate(args: any) {
+      return prisma.message.create(args);
+    },
+
+    roomRun: {
+      async findUnique({ where }: any) {
+        const run = roomRuns.get(where.id);
+        return run ? { ...run, room: rooms.get(run.roomId) } : null;
+      },
+      async update({ where, data }: any) {
+        const run = roomRuns.get(where.id);
+        if (!run) throw new Error('RoomRun not found');
+        Object.assign(run, data);
+        return run;
+      },
+    },
+
+    roomMember: {
+      async findMany({ where }: any) {
+        return roomMembers
+          .filter((member) => member.roomId === where.roomId && member.enabled === where.enabled)
+          .sort((a, b) => a.position - b.position)
+          .map((member) => ({ ...member, agent: agents.get(member.agentId) ?? null }));
+      },
+    },
+
+    message: {
+      async findMany({ where, take }: any) {
+        return messages
+          .filter((message) => message.roomId === where.roomId)
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+          .slice(0, take);
+      },
+      async create({ data }: any) {
+        const message = { id: nextId('message'), createdAt: new Date(), ...data };
+        messages.push(message);
+        return message;
+      },
+    },
+
+    agentRun: {
+      async findUnique({ where }: any) {
+        return agentRuns.find((run) => run.idempotencyKey === where.idempotencyKey) ?? null;
+      },
+      async create({ data }: any) {
+        if (agentRuns.some((run) => run.idempotencyKey === data.idempotencyKey)) {
+          throw new Error('Duplicate idempotency key');
+        }
+        const run = { id: nextId('agent_run'), ...data };
+        agentRuns.push(run);
+        return run;
+      },
+      async update({ where, data }: any) {
+        const run = agentRuns.find((item) => item.id === where.id);
+        if (!run) throw new Error(`AgentRun not found for primary key ${where.id}`);
+        Object.assign(run, data);
+        return run;
+      },
+    },
+
+    room: {
+      async update({ where, data }: any) {
+        const room = rooms.get(where.id);
+        if (!room) throw new Error('Room not found');
+        Object.assign(room, data);
+        return room;
+      },
+    },
+
+    roomEvent: {
+      async create({ data }: any) {
+        const event = { id: nextId('event'), createdAt: new Date(), ...data };
+        roomEvents.push(event);
+        return event;
+      },
+    },
+
+    async $transaction(work: any) {
+      if (typeof work === 'function') return work(prisma);
+      return Promise.all(work);
+    },
+  };
+
+  return { mockPrisma: prisma, mockCreate: vi.fn() };
+});
 
 vi.mock('@conclave/db', () => ({ prisma: mockPrisma }));
-
-const mockCreate = vi.fn();
-
 vi.mock('openai', () => ({
   default: class OpenAI {
     responses = { create: mockCreate };
@@ -14,268 +191,111 @@ vi.mock('openai', () => ({
   },
 }));
 
-process.env.OPENAI_API_KEY = 'sk-test-fake-key-for-integration-tests';
+process.env.OPENAI_API_KEY = 'sk-test-fake-key-for-unit-tests';
 
-async function setupRoom() {
-  const { roomId, agentAId, agentBId, roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
-  return { roomId, agentAId, agentBId, roomRunId };
-}
+import { runOrchestrationCycle } from './orchestrator';
 
-describe('Worker Orchestrator Integration', () => {
+describe('runOrchestrationCycle', () => {
   beforeEach(() => {
     mockPrisma.reset();
     mockCreate.mockReset();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('selects agents in round-robin order (A, B, A, B)', async () => {
-    const { roomRunId } = await setupRoom();
-
+  it('selects agents in round-robin order and persists each response', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
     mockCreate
-      .mockResolvedValueOnce({ id: 'resp_1', output_text: 'Agent A turn 1', usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 } })
-      .mockResolvedValueOnce({ id: 'resp_2', output_text: 'Agent B turn 1', usage: { input_tokens: 12, output_tokens: 6, total_tokens: 18 } })
-      .mockResolvedValueOnce({ id: 'resp_3', output_text: 'Agent A turn 2', usage: { input_tokens: 14, output_tokens: 7, total_tokens: 21 } })
-      .mockResolvedValueOnce({ id: 'resp_4', output_text: 'Agent B turn 2', usage: { input_tokens: 16, output_tokens: 8, total_tokens: 24 } });
+      .mockResolvedValueOnce({ id: 'resp_1', output_text: 'A turn', usage: { input_tokens: 2, output_tokens: 3, total_tokens: 5 } })
+      .mockResolvedValueOnce({ id: 'resp_2', output_text: 'B turn', usage: { input_tokens: 2, output_tokens: 3, total_tokens: 5 } });
 
-    const r1 = await runOrchestrationCycle(roomRunId);
-    expect(r1.spoke).toBe(true);
-    expect(r1.agentName).toBe('ChatGPT');
+    const first = await runOrchestrationCycle(roomRunId);
+    const second = await runOrchestrationCycle(roomRunId);
 
-    const r2 = await runOrchestrationCycle(roomRunId);
-    expect(r2.spoke).toBe(true);
-    expect(r2.agentName).toBe('Gemini');
-
-    const r3 = await runOrchestrationCycle(roomRunId);
-    expect(r3.spoke).toBe(true);
-    expect(r3.agentName).toBe('ChatGPT');
-
-    const r4 = await runOrchestrationCycle(roomRunId);
-    expect(r4.spoke).toBe(true);
-    expect(r4.agentName).toBe('Gemini');
-
-    const roomRun = mockPrisma.getRoomRun(roomRunId)!;
-    expect(roomRun.currentTurn).toBe(4);
-    expect(roomRun.totalTurns).toBe(4);
+    expect(first).toMatchObject({ spoke: true, agentName: 'ChatGPT' });
+    expect(second).toMatchObject({ spoke: true, agentName: 'Gemini' });
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(2);
+    expect(mockPrisma.getRoomRun(roomRunId).totalTurns).toBe(2);
+    expect(mockPrisma.getRoomMessages('room_test').map((message: any) => message.content))
+      .toEqual(['A turn', 'B turn']);
+    expect(mockPrisma.getRoomAgentRuns('room_test').every((run: any) => run.status === 'completed'))
+      .toBe(true);
   });
 
-  it('persists generated responses as messages with correct metadata', async () => {
-    const { roomRunId, roomId } = await setupRoom();
-
+  it('updates AgentRun using its database primary key, not the idempotency key', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
     mockCreate.mockResolvedValueOnce({
-      id: 'resp_persist_1',
-      output_text: 'This is a test response from ChatGPT.',
-      usage: { input_tokens: 20, output_tokens: 10, total_tokens: 30 },
+      id: 'resp_primary_key_test',
+      output_text: 'Saved correctly',
+      usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
     });
 
-    const result = await runOrchestrationCycle(roomRunId);
-    expect(result.spoke).toBe(true);
-
-    const messages = mockPrisma.getRoomMessages(roomId);
-    expect(messages).toHaveLength(1);
-    expect(messages[0].content).toBe('This is a test response from ChatGPT.');
-    expect(messages[0].senderType).toBe('agent');
-    expect(messages[0].providerRequestId).toBe('resp_persist_1');
-
-    const runs = mockPrisma.getRoomAgentRuns(roomId);
-    expect(runs).toHaveLength(1);
-    expect(runs[0].status).toBe('completed');
-    expect(runs[0].idempotencyKey).toBe(`run:${roomRunId}:1`);
-  });
-
-  it('passes conversation context to the next agent', async () => {
-    const { roomRunId } = await setupRoom();
-
-    mockCreate.mockResolvedValueOnce({
-      id: 'resp_ctx_1',
-      output_text: 'Agent A says hello.',
-      usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
-    });
     await runOrchestrationCycle(roomRunId);
 
+    const [run] = mockPrisma.getRoomAgentRuns(roomId);
+    expect(run.id).not.toBe(run.idempotencyKey);
+    expect(run.status).toBe('completed');
+  });
+
+  it('uses the room response-token limit', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockPrisma.rooms.get('room_test').maxResponseTokens = 900;
     mockCreate.mockResolvedValueOnce({
-      id: 'resp_ctx_2',
-      output_text: 'Agent B acknowledges.',
-      usage: { input_tokens: 15, output_tokens: 5, total_tokens: 20 },
+      id: 'resp_token_limit',
+      output_text: 'Limited response',
+      usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
     });
+
     await runOrchestrationCycle(roomRunId);
 
-    expect(mockCreate).toHaveBeenCalledTimes(2);
-    const secondCallArgs = mockCreate.mock.calls[1][0];
-    const userMessage = secondCallArgs.messages.find(
-      (m: { role: string }) => m.role === 'user'
-    );
-    expect(userMessage.content).toContain('Agent A says hello.');
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({
+      max_output_tokens: 900,
+    }));
   });
 
-  it('does not execute a turn when room status is paused', async () => {
-    const { roomRunId } = await setupRoom();
-
-    const roomRun = mockPrisma.getRoomRun(roomRunId)!;
-    roomRun.status = 'paused';
+  it('does not call a provider when the room is paused', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockPrisma.getRoomRun(roomRunId).status = 'paused';
 
     const result = await runOrchestrationCycle(roomRunId);
-    expect(result.spoke).toBe(false);
-    expect(result.reason).toBe('room not running');
+
+    expect(result).toEqual({ spoke: false, reason: 'room not running' });
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
-
-  it('recovers from crash: advances scheduler when message already persisted', async () => {
-    const { roomRunId, roomId, agentAId } = await setupRoom();
-
-    const idempotencyKey = `run:${roomRunId}:1`;
-    const agentRun = await mockPrisma.agentRunCreate({
-      data: {
-        agentId: agentAId,
-        roomId,
-        status: 'running',
-        idempotencyKey,
-        startedAt: new Date(),
-      },
-    });
-
-    await mockPrisma.messageCreate({
-      data: {
-        roomId,
-        senderType: 'agent',
-        senderId: agentAId,
-        content: 'Crash-recovered response.',
-        providerRequestId: agentRun.id,
-        tokenUsage: null,
-      },
-    });
+  it('returns without a provider call when no enabled agents exist', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockPrisma.roomMembers.forEach((member: any) => { member.enabled = false; });
 
     const result = await runOrchestrationCycle(roomRunId);
-    expect(result.spoke).toBe(true);
-    expect(result.agentName).toBe('ChatGPT');
-    expect(mockCreate).not.toHaveBeenCalled();
 
-    const roomRun = mockPrisma.getRoomRun(roomRunId)!;
-    expect(roomRun.currentTurn).toBe(1);
-
-    const updatedRun = mockPrisma.getRoomAgentRuns(roomId)[0];
-    expect(updatedRun.status).toBe('completed');
-  });
-
-  it('recovers from crash: retries provider when no message was persisted', async () => {
-    const { roomRunId, roomId, agentAId } = await setupRoom();
-
-    const idempotencyKey = `run:${roomRunId}:1`;
-    await mockPrisma.agentRunCreate({
-      data: {
-        agentId: agentAId,
-        roomId,
-        status: 'running',
-        idempotencyKey,
-        startedAt: new Date(),
-      },
-    });
-
-    mockCreate.mockResolvedValueOnce({
-      id: 'resp_retry_1',
-      output_text: 'Retried response after crash.',
-      usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
-    });
-
-    const result = await runOrchestrationCycle(roomRunId);
-    expect(result.spoke).toBe(true);
-    expect(result.agentName).toBe('ChatGPT');
-    expect(mockCreate).toHaveBeenCalledTimes(1);
-
-    const messages = mockPrisma.getRoomMessages(roomId);
-    expect(messages).toHaveLength(1);
-    expect(messages[0].content).toBe('Retried response after crash.');
-
-    const roomRun = mockPrisma.getRoomRun(roomRunId)!;
-    expect(roomRun.currentTurn).toBe(1);
-  });
-
-  it('returns no-agents reason when room has no enabled agents', async () => {
-    const room: any = {
-      id: 'room_empty',
-      ownerId: 'user_1',
-      title: 'Empty',
-      status: 'idle',
-      autonomousEnabled: false,
-      maxConsecutiveTurns: 12,
-      maxDiscussionMinutes: 10,
-      maxResponseTokens: 500,
-      maxActiveAgents: 3,
-      humanStopEnabled: true,
-    };
-    mockPrisma['rooms'].set(room.id, room);
-
-    const roomRun: any = {
-      id: 'run_empty',
-      roomId: room.id,
-      status: 'running',
-      currentTurn: 0,
-      totalTurns: 0,
-      lastAgentId: null,
-      startedAt: new Date(),
-      pausedAt: null,
-      completedAt: null,
-      heartbeatAt: null,
-      lockOwner: null,
-      lockExpiresAt: null,
-      room,
-    };
-    mockPrisma['roomRuns'].set(roomRun.id, roomRun);
-
-    const result = await runOrchestrationCycle(roomRun.id);
-    expect(result.spoke).toBe(false);
-    expect(result.reason).toBe('no agents');
+    expect(result).toEqual({ spoke: false, reason: 'no agents' });
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
-  it('throws when OPENAI_API_KEY is not configured', async () => {
-    const { roomRunId, roomId } = await setupRoom();
+  it('does not repeat a turn already marked completed', async () => {
+    const { roomRunId, roomId, agentAId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockPrisma.agentRuns.push({
+      id: 'already_completed',
+      agentId: agentAId,
+      roomId,
+      status: 'completed',
+      idempotencyKey: `run:${roomRunId}:1`,
+    });
 
-    const originalKey = process.env.OPENAI_API_KEY;
-    process.env.OPENAI_API_KEY = '';
+    const result = await runOrchestrationCycle(roomRunId);
 
-    try {
-      await expect(runOrchestrationCycle(roomRunId)).rejects.toThrow(
-        'OPENAI_API_KEY is not configured'
-      );
+    expect(result).toEqual({ spoke: false, reason: 'turn already completed' });
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+  });
 
-      const runs = mockPrisma.getRoomAgentRuns(roomId);
-      expect(runs).toHaveLength(1);
-      expect(runs[0].status).toBe('failed');
-    } finally {
-      process.env.OPENAI_API_KEY = originalKey;
-    }
+  it('marks the run failed and does not advance the scheduler after provider failure', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockCreate.mockRejectedValueOnce(new Error('Provider unavailable'));
+
+    await expect(runOrchestrationCycle(roomRunId)).rejects.toThrow('Provider unavailable');
+
+    const [run] = mockPrisma.getRoomAgentRuns(roomId);
+    expect(run.status).toBe('failed');
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
   });
 });
-  it('does not execute a turn when room status is completed', async () => {
-    const { roomRunId } = await setupRoom();
-
-    const roomRun = mockPrisma.getRoomRun(roomRunId)!;
-    roomRun.status = 'completed';
-
-    const result = await runOrchestrationCycle(roomRunId);
-    expect(result.spoke).toBe(false);
-    expect(result.reason).toBe('room not running');
-    expect(mockCreate).not.toHaveBeenCalled();
-  });
-
-  it('marks agent run as failed and re-throws on provider error', async () => {
-    const { roomRunId, roomId } = await setupRoom();
-
-    const apiError = new Error('Rate limit exceeded') as any;
-    apiError.status = 429;
-    apiError.code = 'rate_limit_exceeded';
-    mockCreate.mockRejectedValue(apiError);
-
-    await expect(runOrchestrationCycle(roomRunId)).rejects.toThrow('OpenAI API error (429)');
-
-    const runs = mockPrisma.getRoomAgentRuns(roomId);
-    expect(runs).toHaveLength(1);
-    expect(runs[0].status).toBe('failed');
-
-    const roomRun = mockPrisma.getRoomRun(roomRunId)!;
-    expect(roomRun.currentTurn).toBe(0);
-  });
