@@ -5,6 +5,7 @@ import {
   GeminiProvider,
   OpenAIProvider,
   type ProviderName,
+  type GenerateResponse,
 } from '@conclave/shared';
 
 export interface OrchestrationResult {
@@ -32,6 +33,31 @@ function getProviderStatusCode(error: unknown): number | undefined {
     if (match) return Number(match[1]);
   }
   return undefined;
+}
+
+function parseStoredProviderResponse(value: unknown): GenerateResponse | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate.content !== 'string') return null;
+
+  let tokenUsage: GenerateResponse['tokenUsage'] = null;
+  if (typeof candidate.tokenUsage === 'object' && candidate.tokenUsage !== null) {
+    const usage = candidate.tokenUsage as Record<string, unknown>;
+    tokenUsage = {
+      inputTokens: typeof usage.inputTokens === 'number' ? usage.inputTokens : undefined,
+      outputTokens: typeof usage.outputTokens === 'number' ? usage.outputTokens : undefined,
+      totalTokens: typeof usage.totalTokens === 'number' ? usage.totalTokens : undefined,
+    };
+  }
+
+  return {
+    content: candidate.content,
+    providerRequestId: typeof candidate.providerRequestId === 'string'
+      ? candidate.providerRequestId
+      : null,
+    tokenUsage,
+    latencyMs: typeof candidate.latencyMs === 'number' ? candidate.latencyMs : 0,
+  };
 }
 
 function isRetryableProviderError(error: unknown): boolean {
@@ -253,6 +279,55 @@ export async function runOrchestrationCycle(
     });
   }
 
+  const persistProviderResponse = async (response: GenerateResponse) => {
+    await prisma.$transaction(async (tx) => {
+      await assertLease(tx);
+
+      await tx.message.create({
+        data: {
+          roomId: room.id,
+          senderType: 'agent',
+          senderId: agent.id,
+          content: response.content,
+          providerRequestId: response.providerRequestId ?? undefined,
+          idempotencyKey,
+          tokenUsage: response.tokenUsage ?? undefined,
+        },
+      });
+
+      await tx.roomRun.update({
+        where: { id: roomRunId },
+        data: {
+          currentTurn: roomRun.currentTurn + 1,
+          totalTurns: roomRun.totalTurns + 1,
+          lastAgentId: agent.id,
+        },
+      });
+
+      await tx.agentRun.update({
+        where: { id: agentRun!.id },
+        data: {
+          status: 'completed',
+          completedAt: new Date(),
+          nextAttemptAt: null,
+          lastError: null,
+          usage: response.tokenUsage ?? undefined,
+          providerResponseReceivedAt: null,
+          providerResponseRunSequence: null,
+          providerResponseStartedAt: null,
+        },
+      });
+
+      await tx.roomEvent.create({
+        data: {
+          roomId: room.id,
+          eventType: 'agent_message',
+          payload: { agentId: agent.id, messageIdempotencyKey: idempotencyKey },
+        },
+      });
+    });
+  };
+
   // Reconcile a turn whose message exists even if its run record was left
   // running by an older worker version or an interrupted deployment.
   const persistedMessage = await prisma.message.findUnique({
@@ -277,10 +352,57 @@ export async function runOrchestrationCycle(
           completedAt: new Date(),
           nextAttemptAt: null,
           lastError: null,
+          providerResponseReceivedAt: null,
+          providerResponseRunSequence: null,
+          providerResponseStartedAt: null,
         },
       });
     });
     return { spoke: true, agentName: agent.name };
+  }
+
+  const responseMatchesCurrentGeneration = (candidate: typeof agentRun) =>
+    Boolean(
+      candidate?.providerResponseReceivedAt &&
+      candidate.providerResponseRunSequence === runSequence &&
+      (candidate.providerResponseStartedAt?.getTime() ?? null) ===
+        (roomRun.startedAt?.getTime() ?? null)
+    );
+
+  if (agentRun.providerResponseReceivedAt) {
+    if (responseMatchesCurrentGeneration(agentRun)) {
+      const storedResponse = parseStoredProviderResponse(agentRun.providerResponse);
+      if (!storedResponse) {
+        await markAgentRunFailed(agentRun.id, 'Stored provider response is invalid');
+        return { spoke: false, reason: 'stored provider response is invalid' };
+      }
+      await persistProviderResponse(storedResponse);
+      return { spoke: true, agentName: agent.name };
+    }
+
+    // A response from an earlier pause/resume or restarted generation must not
+    // be committed into the current conversation. Clear only its recovery marker.
+    await prisma.agentRun.updateMany({
+      where: {
+        id: agentRun.id,
+        providerResponseReceivedAt: agentRun.providerResponseReceivedAt,
+      },
+      data: {
+        providerResponseReceivedAt: null,
+        providerResponseRunSequence: null,
+        providerResponseStartedAt: null,
+      },
+    });
+    agentRun = await prisma.agentRun.findUnique({ where: { id: agentRun.id } });
+    if (!agentRun) throw new Error('AgentRun disappeared while checking provider recovery state');
+
+    if (agentRun.providerResponseReceivedAt && responseMatchesCurrentGeneration(agentRun)) {
+      const storedResponse = parseStoredProviderResponse(agentRun.providerResponse);
+      if (storedResponse) {
+        await persistProviderResponse(storedResponse);
+        return { spoke: true, agentName: agent.name };
+      }
+    }
   }
 
   if (agentRun.status === 'retrying' && agentRun.nextAttemptAt && agentRun.nextAttemptAt.getTime() > Date.now()) {
@@ -396,12 +518,16 @@ export async function runOrchestrationCycle(
     .update(JSON.stringify(providerRequest))
     .digest('hex');
 
-  // Validate the lease and record the attempt atomically immediately before
-  // calling the provider. A stale worker cannot consume tokens or alter retry state.
-  agentRun = await prisma.$transaction(async (tx) => {
+  // Claim the attempt only if no other worker has durably recorded a response.
+  // The conditional update closes the race between response journaling and a retry.
+  const attemptClaim = await prisma.$transaction(async (tx) => {
     await assertLease(tx);
-    return tx.agentRun.update({
-      where: { id: agentRun!.id },
+    return tx.agentRun.updateMany({
+      where: {
+        id: agentRun!.id,
+        attemptCount: agentRun!.attemptCount,
+        providerResponseReceivedAt: null,
+      },
       data: {
         status: 'running',
         attemptCount: { increment: 1 },
@@ -413,57 +539,48 @@ export async function runOrchestrationCycle(
     });
   });
 
+  if (attemptClaim.count !== 1) {
+    const latest = await prisma.agentRun.findUnique({ where: { id: agentRun.id } });
+    if (latest && latest.providerResponseReceivedAt && responseMatchesCurrentGeneration(latest)) {
+      const storedResponse = parseStoredProviderResponse(latest.providerResponse);
+      if (storedResponse) {
+        agentRun = latest;
+        await persistProviderResponse(storedResponse);
+        return { spoke: true, agentName: agent.name };
+      }
+    }
+    return { spoke: false, reason: 'provider attempt already claimed' };
+  }
+
+  agentRun = await prisma.agentRun.findUnique({ where: { id: agentRun.id } });
+  if (!agentRun) throw new Error('AgentRun disappeared after claiming provider attempt');
+
   let providerResponseReceived = false;
   try {
     const response = await provider.generate({
       ...providerRequest,
       idempotencyKey: providerIdempotencyKey,
     });
+
+    const journaled = await prisma.agentRun.updateMany({
+      where: {
+        id: agentRun.id,
+        attemptCount: agentRun.attemptCount,
+        providerResponseReceivedAt: null,
+      },
+      data: {
+        providerResponse: JSON.parse(JSON.stringify(response)),
+        providerResponseReceivedAt: new Date(),
+        providerResponseRunSequence: runSequence,
+        providerResponseStartedAt: roomRun.startedAt,
+      },
+    });
+    if (journaled.count !== 1) {
+      throw new Error('Provider response could not be journaled because this attempt was superseded');
+    }
     providerResponseReceived = true;
 
-    await prisma.$transaction(async (tx) => {
-      await assertLease(tx);
-
-      await tx.message.create({
-        data: {
-          roomId: room.id,
-          senderType: 'agent',
-          senderId: agent.id,
-          content: response.content,
-          providerRequestId: response.providerRequestId ?? undefined,
-          idempotencyKey,
-          tokenUsage: response.tokenUsage ?? undefined,
-        },
-      });
-
-      await tx.roomRun.update({
-        where: { id: roomRunId },
-        data: {
-          currentTurn: roomRun.currentTurn + 1,
-          totalTurns: roomRun.totalTurns + 1,
-          lastAgentId: agent.id,
-        },
-      });
-
-      await tx.agentRun.update({
-        where: { id: agentRun.id },
-        data: {
-          status: 'completed',
-          completedAt: new Date(),
-          nextAttemptAt: null,
-          lastError: null,
-          usage: response.tokenUsage ?? undefined,
-        },
-      });
-
-      await tx.roomEvent.create({
-        data: {
-          roomId: room.id,
-          eventType: 'agent_message',
-          payload: { agentId: agent.id, messageIdempotencyKey: idempotencyKey },
-        },
-      });
-    });
+    await persistProviderResponse(response);
 
     return { spoke: true, agentName: agent.name };
   } catch (error) {
