@@ -3,9 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "dev": "next dev -p 3000",
-    "build": "next build",
-    "start": "next start",
+    "dev": "node --env-file=../../.env ./node_modules/next/dist/bin/next dev -p 3000",
+    "build": "node --env-file=../../.env ./node_modules/next/dist/bin/next build",
+    "start": "node --env-file=../../.env ./node_modules/next/dist/bin/next start",
     "lint": "next lint",
     "test": "vitest run"
   },
