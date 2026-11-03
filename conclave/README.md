@@ -94,7 +94,7 @@ The API integration tests require a reachable PostgreSQL database. CI provisions
 
 - Provider keys currently come from server environment variables and are shared by the deployment. Per-user encrypted provider credentials are not implemented.
 - Google OAuth, email verification and password recovery are not implemented.
-- Authentication throttling is process-local. Multi-instance production deployments need a shared rate limiter.
+- API requests are limited to 120 per minute per authenticated user or unauthenticated IP. Both the API limiter and authentication throttling are process-local; multi-instance production deployments need a shared Redis-backed limiter.
 - Memory management UI is manual. Automatic memory extraction is not implemented.
 - Memory retrieval currently uses recent entries, not semantic/vector search.
 - Transient provider failures are retried up to three times with 5s and 15s backoff. Authentication/configuration errors fail immediately.
