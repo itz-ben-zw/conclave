@@ -246,6 +246,7 @@ import { runOrchestrationCycle } from './orchestrator';
 describe('runOrchestrationCycle', () => {
   beforeEach(() => {
     mockPrisma.reset();
+    mockPrisma.roomMemory.findMany = async () => [];
     mockCreate.mockReset();
   });
 
