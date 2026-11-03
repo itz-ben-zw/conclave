@@ -312,6 +312,7 @@ export async function runOrchestrationCycle(
           nextAttemptAt: null,
           lastError: null,
           usage: response.tokenUsage ?? undefined,
+          providerResponse: {},
           providerResponseReceivedAt: null,
           providerResponseRunSequence: null,
           providerResponseStartedAt: null,
@@ -352,6 +353,7 @@ export async function runOrchestrationCycle(
           completedAt: new Date(),
           nextAttemptAt: null,
           lastError: null,
+          providerResponse: {},
           providerResponseReceivedAt: null,
           providerResponseRunSequence: null,
           providerResponseStartedAt: null,
@@ -388,6 +390,7 @@ export async function runOrchestrationCycle(
         providerResponseReceivedAt: agentRun.providerResponseReceivedAt,
       },
       data: {
+        providerResponse: {},
         providerResponseReceivedAt: null,
         providerResponseRunSequence: null,
         providerResponseStartedAt: null,
