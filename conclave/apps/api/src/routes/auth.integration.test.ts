@@ -36,7 +36,7 @@ describe('email/password authentication integration', () => {
       : registrationCookieHeader;
     expect(registrationCookie).toBeTruthy();
 
-    const sessionResponse = await app.inject({
+    const sessionResponse = await server.inject({
       method: 'GET',
       url: '/api/v1/auth/session',
       headers: { cookie: String(registrationCookie).split(';')[0] },
@@ -44,21 +44,21 @@ describe('email/password authentication integration', () => {
     expect(sessionResponse.statusCode).toBe(200);
     expect(sessionResponse.json().user.email).toBe(email);
 
-    const signOut = await app.inject({
+    const signOut = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/sign-out',
       headers: { cookie: String(registrationCookie).split(';')[0] },
     });
     expect(signOut.statusCode).toBe(200);
 
-    const signedOutSession = await app.inject({
+    const signedOutSession = await server.inject({
       method: 'GET',
       url: '/api/v1/auth/session',
       headers: { cookie: String(registrationCookie).split(';')[0] },
     });
     expect(signedOutSession.statusCode).toBe(401);
 
-    const signIn = await app.inject({
+    const signIn = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/sign-in',
       payload: { email, password },
@@ -67,7 +67,7 @@ describe('email/password authentication integration', () => {
     expect(signIn.json().user.email).toBe(email);
     expect(signIn.headers['set-cookie']).toBeTruthy();
 
-    const invalidPassword = await app.inject({
+    const invalidPassword = await server.inject({
       method: 'POST',
       url: '/api/v1/auth/sign-in',
       payload: { email, password: 'wrong-password-12345' },
