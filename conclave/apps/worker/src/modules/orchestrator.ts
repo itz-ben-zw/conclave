@@ -10,117 +10,72 @@ export interface OrchestrationResult {
 }
 
 /**
- * Single orchestration cycle for a room.
- * Implements round-robin scheduling with database-backed concurrency safety.
+ * Runs at most one agent turn. The worker supplies its lock owner so every
+ * state-changing transaction can reject a stale worker.
  *
- * Reliability guarantees:
- * - Idempotency: if an agentRun with the same idempotencyKey already exists
- *   in a terminal state, the cycle is skipped (no duplicate provider call).
- * - Exactly-once persistence: message creation, scheduler advance, and
- *   agentRun completion happen inside a single Prisma transaction.
- * - Crash recovery: if an agentRun is left in 'running' state (worker crashed
- *   mid-turn), the cycle checks whether a message was already persisted for
- *   that turn. If yes, it advances the scheduler without re-calling the
- *   provider. If no, it retries the provider call.
+ * Database writes are atomic. Provider execution is not exactly-once: a
+ * process can crash after the provider responds but before the response is
+ * committed. The message idempotency key prevents duplicate persisted turns;
+ * a provider retry may still incur a second API call.
  */
 export async function runOrchestrationCycle(
-  roomRunId: string
+  roomRunId: string,
+  lockOwner?: string
 ): Promise<OrchestrationResult> {
-  const roomRun = await prisma.roomRun.findUnique({
-    where: { id: roomRunId },
+  const now = new Date();
+  const roomRun = await prisma.roomRun.findFirst({
+    where: {
+      id: roomRunId,
+      status: 'running',
+      ...(lockOwner
+        ? { lockOwner, lockExpiresAt: { gt: now } }
+        : {}),
+    },
     include: { room: true },
   });
-  if (!roomRun || roomRun.status !== 'running') {
-    return { spoke: false, reason: 'room not running' };
+
+  if (!roomRun) {
+    return { spoke: false, reason: 'room not running or worker lock not owned' };
   }
 
   const room = roomRun.room;
-
-  // Load enabled members in position order
   const members = await prisma.roomMember.findMany({
-    where: { roomId: room.id, enabled: true },
+    where: { roomId: room.id, enabled: true, agentId: { not: null } },
     include: { agent: true },
     orderBy: { position: 'asc' },
   });
+  const agentMembers = members.filter((member) => member.agent !== null);
 
-  const agentMembers = members.filter((m) => m.agentId);
   if (agentMembers.length === 0) {
-    return { spoke: false, reason: 'no agents' };
+    return { spoke: false, reason: 'no enabled agents' };
   }
 
-  // Determine next agent via round-robin
-  let nextIndex = roomRun.currentTurn % agentMembers.length;
-  const member = agentMembers[nextIndex]!;
+  const member = agentMembers[roomRun.currentTurn % agentMembers.length]!;
   const agent = member.agent!;
-
-  // Build conversation context (room message history)
-  const recentMessages = await prisma.message.findMany({
-    where: { roomId: room.id },
-    orderBy: { createdAt: 'desc' },
-    take: 50,
-  });
-
-  const context = recentMessages
-    .reverse()
-    .map((m) => `${m.senderType}:${m.senderId ?? 'system'} ${m.content}`)
-    .join('\n');
-
-  // Idempotency key for this turn
   const idempotencyKey = `run:${roomRunId}:${roomRun.currentTurn + 1}`;
 
-  // Check if this turn was already completed (crash recovery)
-  const existingRun = await prisma.agentRun.findUnique({
+  let agentRun = await prisma.agentRun.findUnique({
     where: { idempotencyKey },
   });
 
-  if (existingRun) {
-    if (existingRun.status === 'completed') {
-      // Already fully processed — skip entirely (no duplicate provider call)
-      return { spoke: false, reason: 'turn already completed' };
-    }
-    if (existingRun.status === 'failed') {
-      // Provider failed previously — do not silently retry; mark room as failed
-      await prisma.roomRun.update({
-        where: { id: roomRunId },
-        data: { status: 'failed' },
-      });
-      return { spoke: false, reason: 'previous turn failed' };
-    }
-    // existingRun.status === 'running': worker crashed mid-turn.
-    // Check whether a message was already persisted for this turn.
-    const existingMessage = await prisma.message.findFirst({
+  if (agentRun?.status === 'completed') {
+    return { spoke: false, reason: 'turn already completed' };
+  }
+
+  if (agentRun?.status === 'failed') {
+    await prisma.roomRun.updateMany({
       where: {
-        roomId: room.id,
-        senderType: 'agent',
-        senderId: agent.id,
-        providerRequestId: existingRun.id,
+        id: roomRunId,
+        status: 'running',
+        ...(lockOwner ? { lockOwner } : {}),
       },
+      data: { status: 'failed' },
     });
+    return { spoke: false, reason: 'previous turn failed' };
+  }
 
-    if (existingMessage) {
-      // Message was persisted but scheduler wasn't advanced — advance now.
-      await prisma.$transaction([
-        prisma.roomRun.update({
-          where: { id: roomRunId },
-          data: {
-            currentTurn: roomRun.currentTurn + 1,
-            totalTurns: roomRun.totalTurns + 1,
-            lastAgentId: agent.id,
-          },
-        }),
-        prisma.agentRun.update({
-          where: { id: existingRun.id },
-          data: { status: 'completed', completedAt: new Date() },
-        }),
-      ]);
-      return { spoke: true, agentName: agent.name };
-    }
-
-    // No message persisted — safe to retry the provider call.
-    // Fall through to normal execution below.
-  } else {
-    // Create an agent run record with idempotency key
-    await prisma.agentRun.create({
+  if (!agentRun) {
+    agentRun = await prisma.agentRun.create({
       data: {
         agentId: agent.id,
         roomId: room.id,
@@ -131,38 +86,102 @@ export async function runOrchestrationCycle(
     });
   }
 
-  try {
-    if (!OPENAI_API_KEY) {
-      throw new Error('OPENAI_API_KEY is not configured');
-    }
+  const existingMessage = await prisma.message.findUnique({
+    where: { idempotencyKey },
+  });
 
-    const provider = new OpenAIProvider({
-      provider: 'openai',
-      apiKey: OPENAI_API_KEY,
+  if (existingMessage) {
+    await prisma.$transaction(async (tx) => {
+      if (lockOwner) {
+        const lock = await tx.roomRun.findFirst({
+          where: {
+            id: roomRunId,
+            status: 'running',
+            lockOwner,
+            lockExpiresAt: { gt: new Date() },
+          },
+          select: { id: true },
+        });
+        if (!lock) throw new Error('Worker lock lost before recovery commit');
+      }
+
+      await tx.roomRun.update({
+        where: { id: roomRunId },
+        data: {
+          currentTurn: roomRun.currentTurn + 1,
+          totalTurns: roomRun.totalTurns + 1,
+          lastAgentId: agent.id,
+        },
+      });
+      await tx.agentRun.update({
+        where: { id: agentRun!.id },
+        data: { status: 'completed', completedAt: new Date() },
+      });
     });
 
-    const systemPrompt = agent.systemPrompt
-      ? `You are ${agent.name}, an independent AI participant in a shared group conversation. ${agent.systemPrompt}`
-      : `You are ${agent.name}, an independent AI participant in a shared group conversation.`;
+    return { spoke: true, agentName: agent.name };
+  }
 
-    const generateRequest = {
-      provider: 'openai' as const,
+  if (!OPENAI_API_KEY) {
+    await prisma.agentRun.update({
+      where: { id: agentRun.id },
+      data: { status: 'failed', completedAt: new Date() },
+    });
+    throw new Error('OPENAI_API_KEY is not configured');
+  }
+
+  const recentMessages = await prisma.message.findMany({
+    where: { roomId: room.id },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+  });
+  const context = recentMessages
+    .reverse()
+    .map((message) => `${message.senderType}:${message.senderId ?? 'system'} ${message.content}`)
+    .join('\n');
+
+  const provider = new OpenAIProvider({
+    provider: 'openai',
+    apiKey: OPENAI_API_KEY,
+  });
+  const systemPrompt = agent.systemPrompt
+    ? `You are ${agent.name}, an independent AI participant in a shared group conversation. ${agent.systemPrompt}`
+    : `You are ${agent.name}, an independent AI participant in a shared group conversation.`;
+
+  let providerResponseReceived = false;
+  try {
+    // The same logical turn key is retained when recovering a running AgentRun.
+    const response = await provider.generate({
+      provider: 'openai',
       model: agent.model,
       systemPrompt,
       messages: [
-        { role: 'system' as const, content: systemPrompt },
-        { role: 'user' as const, content: `Recent conversation history:\n${context}\n\nNow it is your turn to speak. Respond to the conversation above as ${agent.name}.` },
+        { role: 'system', content: systemPrompt },
+        {
+          role: 'user',
+          content: `Recent conversation history:\n${context}\n\nNow it is your turn to speak. Respond to the conversation above as ${agent.name}.`,
+        },
       ],
-      maxTokens: 500,
+      maxTokens: room.maxResponseTokens,
       temperature: 0.7,
       idempotencyKey,
-    };
+    });
+    providerResponseReceived = true;
 
-    const response = await provider.generate(generateRequest);
-
-    // Exactly-once persistence: message, scheduler advance, and run completion
-    // in a single transaction.
     await prisma.$transaction(async (tx) => {
+      if (lockOwner) {
+        const lock = await tx.roomRun.findFirst({
+          where: {
+            id: roomRunId,
+            status: 'running',
+            lockOwner,
+            lockExpiresAt: { gt: new Date() },
+          },
+          select: { id: true },
+        });
+        if (!lock) throw new Error('Worker lock lost before turn commit');
+      }
+
       await tx.message.create({
         data: {
           roomId: room.id,
@@ -170,6 +189,7 @@ export async function runOrchestrationCycle(
           senderId: agent.id,
           content: response.content,
           providerRequestId: response.providerRequestId ?? undefined,
+          idempotencyKey,
           tokenUsage: response.tokenUsage ?? undefined,
         },
       });
@@ -184,27 +204,36 @@ export async function runOrchestrationCycle(
       });
 
       await tx.agentRun.update({
-        where: { id: idempotencyKey },
-        data: { status: 'completed', completedAt: new Date() },
+        where: { id: agentRun.id },
+        data: {
+          status: 'completed',
+          completedAt: new Date(),
+          usage: response.tokenUsage ?? undefined,
+        },
       });
 
       await tx.roomEvent.create({
         data: {
           roomId: room.id,
           eventType: 'agent_message',
-          payload: { agentId: agent.id },
+          payload: { agentId: agent.id, messageIdempotencyKey: idempotencyKey },
         },
       });
     });
 
     return { spoke: true, agentName: agent.name };
-  } catch (err) {
-    // Mark the agent run as failed. Do not advance the scheduler —
-    // the room stays at its current turn for manual inspection or retry.
-    await prisma.agentRun.update({
-      where: { id: idempotencyKey },
-      data: { status: 'failed', completedAt: new Date() },
-    });
-    throw err;
+  } catch (error) {
+    // If a provider response was received but its DB transaction failed, leave
+    // the run recoverable. Marking it failed would lose the chance to reconcile.
+    if (!providerResponseReceived) {
+      await prisma.agentRun.updateMany({
+        where: {
+          id: agentRun.id,
+          status: 'running',
+        },
+        data: { status: 'failed', completedAt: new Date() },
+      });
+    }
+    throw error;
   }
 }
