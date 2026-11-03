@@ -170,6 +170,6 @@ export function registerMemoryRoutes(app: FastifyInstance) {
   app.patch('/users/me/memory-settings', async (req, reply) => {
     const userId = (req.session as any)?.userId;
     if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
-    return { ok: true };
+    return reply.code(501).send({ error: 'Memory settings are not implemented yet' });
   });
 }
