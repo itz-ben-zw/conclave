@@ -28,7 +28,7 @@ function getProviderStatusCode(error: unknown): number | undefined {
   if (typeof candidate.status === 'number') return candidate.status;
   if (typeof candidate.statusCode === 'number') return candidate.statusCode;
   if (typeof candidate.message === 'string') {
-    const match = candidate.message.match(/API error\\s*\\((\\d{3})\\)/i);
+    const match = candidate.message.match(/API error\s*\((\d{3})\)/i);
     if (match) return Number(match[1]);
   }
   return undefined;
@@ -258,7 +258,12 @@ export async function runOrchestrationCycle(
       });
       await tx.agentRun.update({
         where: { id: agentRun!.id },
-        data: { status: 'completed', completedAt: new Date() },
+        data: {
+          status: 'completed',
+          completedAt: new Date(),
+          nextAttemptAt: null,
+          lastError: null,
+        },
       });
     });
     return { spoke: true, agentName: agent.name };
