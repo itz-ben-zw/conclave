@@ -76,7 +76,7 @@ model Room {
   agentRuns      AgentRun[]
   roomEvents     RoomEvent[]
   roomSettings   RoomSettings?
-  roomRuns       RoomRun[]
+  roomRun        RoomRun?
 
   @@index([ownerId])
   @@index([status])
