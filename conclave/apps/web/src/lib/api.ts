@@ -2,17 +2,19 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
 export async function apiRequest(path: string, init?: RequestInit) {
   const res = await fetch(`${API_BASE}/api/v1${path}`, {
+    ...init,
     headers: {
       'Content-Type': 'application/json',
       ...(init?.headers || {}),
     },
-    ...init,
     credentials: 'include',
   });
+
   if (!res.ok) {
     const text = await res.text();
     throw new Error(text || `API error ${res.status}`);
   }
+
   return res.json();
 }
 
@@ -20,7 +22,13 @@ export async function getRooms() {
   return apiRequest('/rooms');
 }
 
-export async function createRoom(data: { title: string; autonomousEnabled?: boolean; turnLimit?: number; maxDiscussionMinutes?: number }) {
+export async function createRoom(data: {
+  title: string;
+  autonomousEnabled?: boolean;
+  turnLimit?: number;
+  maxDiscussionMinutes?: number;
+  maxResponseTokens?: number;
+}) {
   return apiRequest('/rooms', {
     method: 'POST',
     body: JSON.stringify(data),
@@ -59,13 +67,18 @@ export async function getRoomStatus(roomId: string) {
 }
 
 export function sseEventStream(roomId: string, onEvent: (data: any) => void) {
-  const es = new EventSource(`${API_BASE}/api/v1/rooms/${roomId}/events`);
-  es.onmessage = (e) => {
+  const es = new EventSource(
+    `${API_BASE}/api/v1/rooms/${roomId}/events`,
+    { withCredentials: true }
+  );
+
+  es.onmessage = (event) => {
     try {
-      onEvent(JSON.parse(e.data));
+      onEvent(JSON.parse(event.data));
     } catch {
-      onEvent(JSON.parse(e.data));
+      // Ignore malformed server events.
     }
   };
+
   return es;
 }
