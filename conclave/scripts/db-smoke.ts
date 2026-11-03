@@ -12,6 +12,15 @@ async function main() {
     });
     userId = user.id;
 
+    await prisma.session.create({
+      data: {
+        sessionToken: 'ci-session-' + Date.now(),
+        generation: 'ci-generation',
+        userId: user.id,
+        expires: new Date(Date.now() + 60_000),
+      },
+    });
+
     const room = await prisma.room.create({
       data: {
         ownerId: user.id,
