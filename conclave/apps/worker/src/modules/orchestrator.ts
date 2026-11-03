@@ -103,7 +103,7 @@ export async function runOrchestrationCycle(
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
       orderBy: { createdAt: 'desc' },
-      take: 20,
+      take: 8,
     }),
     prisma.roomMemory.findMany({
       where: {
@@ -111,7 +111,7 @@ export async function runOrchestrationCycle(
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
       orderBy: { createdAt: 'desc' },
-      take: 20,
+      take: 8,
     }),
   ]);
 
