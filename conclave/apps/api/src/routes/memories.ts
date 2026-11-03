@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { CreateMemorySchema } from '@conclave/shared';
+import { CreateMemorySchema, UpdateMemorySchema } from '@conclave/shared';
 import { prisma } from '../lib/db';
 
 export function registerMemoryRoutes(app: FastifyInstance) {
@@ -58,11 +58,23 @@ export function registerMemoryRoutes(app: FastifyInstance) {
     });
     if (!agent) return reply.code(404).send({ error: 'Agent not found' });
 
-    const memory = await prisma.agentMemory.update({
+    const parsed = UpdateMemorySchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.message });
+
+    const data = parsed.data;
+    const updated = await prisma.agentMemory.updateMany({
       where: { id: memoryId, agentId },
-      data: req.body as { content?: string; confidence?: number; source?: string; expiresAt?: string | null },
+      data: {
+        content: data.content,
+        confidence: data.confidence,
+        source: data.source,
+        expiresAt: data.expiresAt === undefined
+          ? undefined
+          : data.expiresAt === null ? null : new Date(data.expiresAt),
+      },
     });
-    return memory;
+    if (updated.count === 0) return reply.code(404).send({ error: 'Memory not found' });
+    return prisma.agentMemory.findUnique({ where: { id: memoryId } });
   });
 
   app.delete('/agents/:id/memories/:memoryId', async (req, reply) => {
