@@ -183,6 +183,25 @@ export async function runOrchestrationCycle(
   const agentMembers = members.filter((member) => member.agentId && member.agent);
 
   if (agentMembers.length === 0) {
+    const reason = 'no enabled agents';
+    await prisma.$transaction(async (tx) => {
+      await assertLease(tx);
+      await tx.roomRun.update({
+        where: { id: roomRunId },
+        data: { status: 'failed', completedAt: new Date() },
+      });
+      await tx.room.update({
+        where: { id: room.id },
+        data: { status: 'failed', autonomousEnabled: false },
+      });
+      await tx.roomEvent.create({
+        data: {
+          roomId: room.id,
+          eventType: 'autonomous_failed',
+          payload: { reason },
+        },
+      });
+    });
     return { spoke: false, reason: 'no agents' };
   }
 
