@@ -12,7 +12,7 @@ export interface OrchestrationResult {
   reason?: string;
 }
 
-type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+type TransactionClient = Pick<typeof prisma, 'roomRun'>;
 
 /**
  * Executes one agent turn.
