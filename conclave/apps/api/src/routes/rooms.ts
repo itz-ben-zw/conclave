@@ -112,21 +112,37 @@ export function registerRoomRoutes(app: FastifyInstance) {
       });
       if (!agent) return reply.code(404).send({ error: 'Agent not found' });
 
-      if (enabled) {
-        const activeCount = await prisma.roomMember.count({
-          where: { roomId, enabled: true, agentId: { not: null } },
+      try {
+        const result = await prisma.$transaction(async (tx) => {
+          // Updating the room row takes a PostgreSQL row lock. Concurrent
+          // additions to this room serialize here, so each count sees the
+          // previous transaction's committed membership.
+          const lockedRoom = await tx.room.update({
+            where: { id: roomId },
+            data: { updatedAt: new Date() },
+            select: { id: true, maxActiveAgents: true },
+          });
+
+          if (enabled) {
+            const activeCount = await tx.roomMember.count({
+              where: { roomId, enabled: true, agentId: { not: null } },
+            });
+            if (activeCount >= lockedRoom.maxActiveAgents) {
+              return { limitReached: true as const };
+            }
+          }
+
+          const member = await tx.roomMember.create({
+            data: { roomId, agentId, position, enabled },
+            include: { agent: true },
+          });
+          return { member };
         });
-        if (activeCount >= room.maxActiveAgents) {
+
+        if ('limitReached' in result) {
           return reply.code(409).send({ error: 'Room has reached its active-agent limit' });
         }
-      }
-
-      try {
-        const member = await prisma.roomMember.create({
-          data: { roomId, agentId, position, enabled },
-          include: { agent: true },
-        });
-        return reply.code(201).send(member);
+        return reply.code(201).send(result.member);
       } catch (error) {
         if (
           typeof error === 'object' &&
