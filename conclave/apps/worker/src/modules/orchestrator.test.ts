@@ -105,6 +105,21 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
         const run = roomRuns.get(where.id);
         return run ? { ...run, room: rooms.get(run.roomId) } : null;
       },
+      async updateMany({ where, data }: any) {
+        const run = roomRuns.get(where.id);
+        if (!run) return { count: 0 };
+        if (where.status && run.status !== where.status) return { count: 0 };
+        if (where.lockOwner && run.lockOwner !== where.lockOwner) return { count: 0 };
+        if (
+          where.lockExpiresAt?.gt &&
+          (!run.lockExpiresAt || run.lockExpiresAt.getTime() <= where.lockExpiresAt.gt.getTime())
+        ) return { count: 0 };
+        if (where.currentTurn !== undefined && run.currentTurn !== where.currentTurn) {
+          return { count: 0 };
+        }
+        Object.assign(run, data);
+        return { count: 1 };
+      },
       async update({ where, data }: any) {
         const run = roomRuns.get(where.id);
         if (!run) throw new Error('RoomRun not found');
