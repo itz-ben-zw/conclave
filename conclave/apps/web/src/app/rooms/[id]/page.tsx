@@ -35,6 +35,13 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
       `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/v1/rooms/${roomId}/events`,
       { withCredentials: true }
     );
+    // The initial requests above may race with stream establishment. Refresh
+    // once the server has established its cursor so no event falls into the gap.
+    es.onopen = () => {
+      void loadRoom();
+      void loadStatus();
+      void loadRoomMemories();
+    };
     es.onmessage = () => {
       void loadRoom();
       void loadStatus();
