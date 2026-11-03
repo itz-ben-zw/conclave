@@ -84,7 +84,7 @@ export async function runOrchestrationCycle(
   const context = recentMessages
     .reverse()
     .map((message) => `${message.senderType}:${message.senderId ?? 'system'} ${message.content}`)
-    .join('\n');
+    .join('\n').slice(-20_000);
 
   const now = new Date();
   const [agentMemories, userMemories, roomMemories] = await Promise.all([
@@ -94,7 +94,7 @@ export async function runOrchestrationCycle(
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
       orderBy: { createdAt: 'desc' },
-      take: 20,
+      take: 8,
     }),
     prisma.userMemory.findMany({
       where: {
@@ -116,8 +116,8 @@ export async function runOrchestrationCycle(
   ]);
 
   const formatMemories = (items: Array<{ content: string; source: string; confidence: number }>) =>
-    items.map((item) => '- [' + item.source + ', confidence ' +
-      item.confidence.toFixed(2) + '] ' + item.content).join('\n');
+    items.slice(0, 8).map((item) => '- [' + item.source + ', confidence ' +
+      item.confidence.toFixed(2) + '] ' + item.content.slice(0, 400)).join('\n');
 
   const memorySections = [
     agentMemories.length ? 'Agent-private memory:\n' + formatMemories(agentMemories) : '',
