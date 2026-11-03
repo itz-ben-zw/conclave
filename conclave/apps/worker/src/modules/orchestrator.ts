@@ -15,6 +15,46 @@ export interface OrchestrationResult {
 
 type TransactionClient = Pick<typeof prisma, 'roomRun'>;
 
+const MAX_PROVIDER_ATTEMPTS = 3;
+const RETRY_DELAYS_MS = [5_000, 15_000];
+
+function getErrorMessage(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).slice(0, 1_000);
+}
+
+function getProviderStatusCode(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  const candidate = error as { status?: unknown; statusCode?: unknown; message?: unknown };
+  if (typeof candidate.status === 'number') return candidate.status;
+  if (typeof candidate.statusCode === 'number') return candidate.statusCode;
+  if (typeof candidate.message === 'string') {
+    const match = candidate.message.match(/API error\\s*\\((\\d{3})\\)/i);
+    if (match) return Number(match[1]);
+  }
+  return undefined;
+}
+
+function isRetryableProviderError(error: unknown): boolean {
+  const status = getProviderStatusCode(error);
+  if (status !== undefined) {
+    return status === 408 || status === 409 || status === 425 || status === 429 || status >= 500;
+  }
+
+  if (typeof error !== 'object' || error === null) return false;
+  const candidate = error as {
+    code?: unknown;
+    cause?: { code?: unknown };
+    message?: unknown;
+  };
+  const codes = [candidate.code, candidate.cause?.code];
+  if (codes.some((code) =>
+    typeof code === 'string' &&
+    ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ECONNREFUSED', 'ENOTFOUND', 'UND_ERR_CONNECT_TIMEOUT'].includes(code)
+  )) return true;
+
+  return error instanceof TypeError && /fetch failed|network|timeout/i.test(error.message);
+}
+
 /**
  * Executes one agent turn.
  *
@@ -62,12 +102,37 @@ export async function runOrchestrationCycle(
     }
   };
 
-  const markAgentRunFailed = async (agentRunId: string) => {
+  const markAgentRunFailed = async (agentRunId: string, errorMessage: string) => {
     await prisma.$transaction(async (tx) => {
       await assertLease(tx);
       await tx.agentRun.update({
         where: { id: agentRunId },
-        data: { status: 'failed', completedAt: new Date() },
+        data: {
+          status: 'failed',
+          completedAt: new Date(),
+          nextAttemptAt: null,
+          lastError: errorMessage,
+        },
+      });
+    });
+  };
+
+  const markAgentRunRetrying = async (
+    agentRunId: string,
+    attemptCount: number,
+    errorMessage: string
+  ) => {
+    const delay = RETRY_DELAYS_MS[Math.min(attemptCount - 1, RETRY_DELAYS_MS.length - 1)]!;
+    const nextAttemptAt = new Date(Date.now() + delay);
+    await prisma.$transaction(async (tx) => {
+      await assertLease(tx);
+      await tx.agentRun.update({
+        where: { id: agentRunId },
+        data: {
+          status: 'retrying',
+          nextAttemptAt,
+          lastError: errorMessage,
+        },
       });
     });
   };
@@ -194,6 +259,18 @@ export async function runOrchestrationCycle(
     return { spoke: true, agentName: agent.name };
   }
 
+  if (agentRun.status === 'retrying' && agentRun.nextAttemptAt && agentRun.nextAttemptAt.getTime() > Date.now()) {
+    return { spoke: false, reason: 'provider retry scheduled' };
+  }
+
+  if (agentRun.attemptCount >= MAX_PROVIDER_ATTEMPTS) {
+    await markAgentRunFailed(
+      agentRun.id,
+      agentRun.lastError ?? 'Maximum provider attempts reached'
+    );
+    return { spoke: false, reason: 'provider retry limit reached' };
+  }
+
   const recentMessages = await prisma.message.findMany({
     where: { roomId: room.id },
     orderBy: { createdAt: 'desc' },
@@ -261,7 +338,7 @@ export async function runOrchestrationCycle(
   const apiKey = providerKeys[providerName];
 
   if (!apiKey) {
-    await markAgentRunFailed(agentRun.id);
+    await markAgentRunFailed(agentRun.id, `${providerName} API key is not configured`);
     throw new Error(`${providerName} API key is not configured`);
   }
 
@@ -295,14 +372,22 @@ export async function runOrchestrationCycle(
     .update(JSON.stringify(providerRequest))
     .digest('hex');
 
-  // Do not spend provider tokens if this worker lost its lease while building
-  // the prompt. This check is outside the provider-error handler so a stale
-  // worker leaves the AgentRun recoverable instead of marking it failed.
-  if (workerId) {
-    await prisma.$transaction(async (tx) => {
-      await assertLease(tx);
+  // Validate the lease and record the attempt atomically immediately before
+  // calling the provider. A stale worker cannot consume tokens or alter retry state.
+  agentRun = await prisma.$transaction(async (tx) => {
+    await assertLease(tx);
+    return tx.agentRun.update({
+      where: { id: agentRun!.id },
+      data: {
+        status: 'running',
+        attemptCount: { increment: 1 },
+        nextAttemptAt: null,
+        lastError: null,
+        startedAt: new Date(),
+        completedAt: null,
+      },
     });
-  }
+  });
 
   let providerResponseReceived = false;
   try {
@@ -341,6 +426,8 @@ export async function runOrchestrationCycle(
         data: {
           status: 'completed',
           completedAt: new Date(),
+          nextAttemptAt: null,
+          lastError: null,
           usage: response.tokenUsage ?? undefined,
         },
       });
@@ -356,13 +443,18 @@ export async function runOrchestrationCycle(
 
     return { spoke: true, agentName: agent.name };
   } catch (error) {
-    // Provider failures are terminal for this run. A response that was
-    // already received but not committed remains recoverable instead.
+    // Provider failures are retried only when the error is transient. A
+    // response already received but not committed remains recoverable.
     if (!providerResponseReceived) {
+      const message = getErrorMessage(error);
       try {
-        await markAgentRunFailed(agentRun.id);
+        if (isRetryableProviderError(error) && agentRun.attemptCount < MAX_PROVIDER_ATTEMPTS) {
+          await markAgentRunRetrying(agentRun.id, agentRun.attemptCount, message);
+        } else {
+          await markAgentRunFailed(agentRun.id, message);
+        }
       } catch (markError) {
-        console.error('Could not mark failed AgentRun:', markError);
+        console.error('Could not update failed AgentRun state:', markError);
       }
     }
     throw error;
