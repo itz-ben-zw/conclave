@@ -20,7 +20,7 @@ export function registerAutonomousRoutes(app: FastifyInstance) {
     let roomRun = await prisma.roomRun.findUnique({ where: { roomId } });
     if (!roomRun) {
       roomRun = await prisma.roomRun.create({
-        data: { roomId, status: 'running', startedAt: new Date() },
+        data: { roomId, status: 'running', runSequence: 1, startedAt: new Date() },
       });
     } else if (roomRun.status === 'running') {
       return reply.code(409).send({ error: 'Already running' });
@@ -33,6 +33,7 @@ export function registerAutonomousRoutes(app: FastifyInstance) {
           status: 'running',
           currentTurn: 0,
           totalTurns: 0,
+          runSequence: { increment: 1 },
           lastAgentId: null,
           pausedAt: null,
           completedAt: null,
