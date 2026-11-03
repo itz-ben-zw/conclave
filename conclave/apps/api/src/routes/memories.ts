@@ -1,5 +1,4 @@
 import type { FastifyInstance } from 'fastify';
-import { z } from 'zod';
 import {
   CreateMemorySchema,
   CreateUserMemorySchema,
@@ -20,7 +19,10 @@ export function registerMemoryRoutes(app: FastifyInstance) {
     if (!agent) return reply.code(404).send({ error: 'Agent not found' });
 
     const memories = await prisma.agentMemory.findMany({
-      where: { agentId },
+      where: {
+        agentId,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
       orderBy: { createdAt: 'desc' },
     });
     return memories;
@@ -92,7 +94,8 @@ export function registerMemoryRoutes(app: FastifyInstance) {
     });
     if (!agent) return reply.code(404).send({ error: 'Agent not found' });
 
-    await prisma.agentMemory.delete({ where: { id: memoryId, agentId } });
+    const removed = await prisma.agentMemory.deleteMany({ where: { id: memoryId, agentId } });
+    if (removed.count === 0) return reply.code(404).send({ error: 'Memory not found' });
     return { ok: true };
   });
 
