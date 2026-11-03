@@ -10,6 +10,7 @@ import { registerRoutes } from './routes';
 export function buildApp() {
   const app = fastify({
     logger: true,
+    trustProxy: env.TRUST_PROXY === 'true',
     requestTimeout: 30_000,
   });
 
