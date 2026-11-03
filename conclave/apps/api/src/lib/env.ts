@@ -3,6 +3,7 @@ import { z } from 'zod';
 const schema = z.object({
   DATABASE_URL: z.string().url(),
   PORT: z.string().optional(),
+  TRUST_PROXY: z.enum(['true', 'false']).optional(),
   FRONTEND_URL: z.string().url(),
   SESSION_SECRET: z.string().min(32),
   NEXTAUTH_SECRET: z.string().optional(),
@@ -15,6 +16,7 @@ const schema = z.object({
 export const env = schema.parse({
   DATABASE_URL: process.env.DATABASE_URL,
   PORT: process.env.PORT,
+  TRUST_PROXY: process.env.TRUST_PROXY,
   FRONTEND_URL: process.env.FRONTEND_URL,
   SESSION_SECRET: process.env.SESSION_SECRET,
   NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET,
