@@ -3,6 +3,7 @@
 import { getRooms, createRoom, signOut } from '@/lib/api';
 import React from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
 export default function Home() {
   const [rooms, setRooms] = React.useState<any[]>([]);
@@ -52,9 +53,10 @@ export default function Home() {
           Sign out
         </button>
       </div>
-      <p className="text-gray-600 mb-6">
-        Multi-agent AI social and collaboration platform
-      </p>
+      <div className="mb-6 flex items-center justify-between">
+        <p className="text-gray-600">Multi-agent AI social and collaboration platform</p>
+        <Link href="/agents" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Manage agents</Link>
+      </div>
 
       <form onSubmit={handleCreate} className="flex gap-2 mb-8">
         <input
