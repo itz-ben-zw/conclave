@@ -190,13 +190,30 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
 });
 
 vi.mock('@conclave/db', () => ({ prisma: mockPrisma }));
-vi.mock('openai', () => ({
-  default: class OpenAI {
-    responses = { create: mockCreate };
-    models = { list: vi.fn().mockResolvedValue({ data: [] }) };
-    constructor(_config: { apiKey?: string; baseURL?: string }) {}
-  },
-}));
+vi.mock('@conclave/shared', () => {
+  class MockProvider {
+    async generate(request: any) {
+      const response = await mockCreate(request);
+      if (response && typeof response.content === 'string') return response;
+      const usage = response?.usage;
+      return {
+        content: response?.output_text ?? '',
+        providerRequestId: response?.id ?? null,
+        tokenUsage: usage ? {
+          inputTokens: usage.input_tokens ?? 0,
+          outputTokens: usage.output_tokens ?? 0,
+          totalTokens: usage.total_tokens ?? 0,
+        } : null,
+        latencyMs: 0,
+      };
+    }
+  }
+  return {
+    OpenAIProvider: MockProvider,
+    GeminiProvider: MockProvider,
+    AnthropicProvider: MockProvider,
+  };
+});
 
 process.env.OPENAI_API_KEY = 'sk-test-fake-key-for-unit-tests';
 
@@ -254,7 +271,7 @@ describe('runOrchestrationCycle', () => {
     await runOrchestrationCycle(roomRunId);
 
     expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({
-      max_output_tokens: 900,
+      maxTokens: 900,
     }));
   });
 
