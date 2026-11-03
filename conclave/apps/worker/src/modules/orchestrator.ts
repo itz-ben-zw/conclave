@@ -143,14 +143,23 @@ export async function runOrchestrationCycle(
     }
 
     if (existingRun.status === 'failed') {
-      await prisma.roomRun.update({
-        where: { id: roomRunId },
-        data: { status: 'failed' },
-      });
-      await prisma.room.update({
-        where: { id: room.id },
-        data: { status: 'failed' },
-      });
+      await prisma.$transaction([
+        prisma.roomRun.update({
+          where: { id: roomRunId },
+          data: { status: 'failed' },
+        }),
+        prisma.room.update({
+          where: { id: room.id },
+          data: { status: 'failed', autonomousEnabled: false },
+        }),
+        prisma.roomEvent.create({
+          data: {
+            roomId: room.id,
+            eventType: 'autonomous_failed',
+            payload: { agentId: agent.id, agentRunId: existingRun.id },
+          },
+        }),
+      ]);
       return { spoke: false, reason: 'previous turn failed' };
     }
 
