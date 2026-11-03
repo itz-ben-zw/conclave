@@ -5,6 +5,7 @@ import { registerAgentRoutes } from './agents';
 import { registerMessageRoutes } from './messages';
 import { registerAutonomousRoutes } from './autonomous';
 import { registerMemoryRoutes } from './memories';
+import { registerEventRoutes } from './events';
 
 export function registerRoutes(app: FastifyInstance) {
   registerAuthRoutes(app);
@@ -13,4 +14,5 @@ export function registerRoutes(app: FastifyInstance) {
   registerMessageRoutes(app);
   registerAutonomousRoutes(app);
   registerMemoryRoutes(app);
+  registerEventRoutes(app);
 }
