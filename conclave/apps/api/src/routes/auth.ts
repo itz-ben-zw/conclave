@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
+import { scrypt, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { prisma } from '../lib/db';
 
@@ -12,19 +12,28 @@ const registrationSchema = credentialsSchema.extend({
   name: z.string().trim().min(1).max(100).optional(),
 });
 
-function hashPassword(password: string): string {
-  const salt = randomBytes(16).toString('hex');
-  const derived = scryptSync(password, salt, 64).toString('hex');
-  return `scrypt$${salt}$${derived}`;
+function deriveKey(password: string, salt: string): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, 64, (error, derived) => {
+      if (error) reject(error);
+      else resolve(derived as Buffer);
+    });
+  });
 }
 
-function verifyPassword(password: string, storedHash: string): boolean {
+async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16).toString('hex');
+  const derived = (await deriveKey(password, salt)).toString('hex');
+  return `scrypt${salt}${derived}`;
+}
+
+async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
   const [algorithm, salt, hash] = storedHash.split('$');
   if (algorithm !== 'scrypt' || !salt || !hash || !/^[a-f0-9]{128}$/i.test(hash)) {
     return false;
   }
 
-  const actual = scryptSync(password, salt, 64);
+  const actual = await deriveKey(password, salt);
   const expected = Buffer.from(hash, 'hex');
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
@@ -60,7 +69,7 @@ export function registerAuthRoutes(app: FastifyInstance) {
           data: {
             email,
             name: input.name,
-            passwordHash: hashPassword(input.password),
+            passwordHash: await hashPassword(input.password),
           },
           select: { id: true, email: true, name: true, image: true },
         });
@@ -92,7 +101,7 @@ export function registerAuthRoutes(app: FastifyInstance) {
         where: { email: input.email.toLowerCase() },
       });
 
-      if (!user?.passwordHash || !verifyPassword(input.password, user.passwordHash)) {
+      if (!user?.passwordHash || !(await verifyPassword(input.password, user.passwordHash))) {
         return reply.code(401).send({ error: 'Invalid email or password' });
       }
 
