@@ -101,7 +101,7 @@ export function registerRoomRoutes(app: FastifyInstance) {
 
       const room = await prisma.room.findFirst({
         where: { id: roomId, ownerId: userId },
-        select: { id: true },
+        select: { id: true, maxActiveAgents: true },
       });
       if (!room) return reply.code(404).send({ error: 'Room not found' });
 
@@ -110,6 +110,15 @@ export function registerRoomRoutes(app: FastifyInstance) {
         select: { id: true },
       });
       if (!agent) return reply.code(404).send({ error: 'Agent not found' });
+
+      if (enabled) {
+        const activeCount = await prisma.roomMember.count({
+          where: { roomId, enabled: true, agentId: { not: null } },
+        });
+        if (activeCount >= room.maxActiveAgents) {
+          return reply.code(409).send({ error: 'Room has reached its active-agent limit' });
+        }
+      }
 
       try {
         const member = await prisma.roomMember.create({
