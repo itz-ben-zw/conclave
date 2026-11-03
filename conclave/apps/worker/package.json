@@ -3,8 +3,8 @@
   "private": true,
   "scripts": {
     "dev": "tsx watch src/worker.ts",
-    "build": "tsc",
-    "start": "node dist/worker.js",
+    "build": "tsc --noEmit",
+    "start": "tsx src/worker.ts",
     "lint": "echo \"lint: worker\"",
     "test": "vitest run"
   },
