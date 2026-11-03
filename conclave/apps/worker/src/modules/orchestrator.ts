@@ -265,6 +265,15 @@ export async function runOrchestrationCycle(
     : `You are ${agent.name}, an independent AI participant in a shared group conversation.`;
   const systemPrompt = [baseSystemPrompt, memoryContext].filter(Boolean).join('\n\n');
 
+  // Do not spend provider tokens if this worker lost its lease while building
+  // the prompt. This check is outside the provider-error handler so a stale
+  // worker leaves the AgentRun recoverable instead of marking it failed.
+  if (workerId) {
+    await prisma.$transaction(async (tx) => {
+      await assertLease(tx);
+    });
+  }
+
   let providerResponseReceived = false;
   try {
     const response = await provider.generate({
