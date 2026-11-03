@@ -78,6 +78,7 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
         status: 'running',
         currentTurn: 0,
         totalTurns: 0,
+        runSequence: 1,
         lastAgentId: null,
       });
 
