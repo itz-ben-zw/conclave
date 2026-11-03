@@ -23,6 +23,7 @@ describe('AnthropicProvider', () => {
       provider: 'anthropic',
       model: 'claude-sonnet-4-5',
       systemPrompt: 'Be concise',
+      idempotencyKey: 'test-turn-1',
       messages: [{ role: 'user', content: 'Hello' }],
       maxTokens: 200,
     });
@@ -58,6 +59,8 @@ describe('AnthropicProvider', () => {
     await expect(provider.generate({
       provider: 'anthropic',
       model: 'claude-sonnet-4-5',
+      systemPrompt: null,
+      idempotencyKey: 'test-turn-2',
       messages: [{ role: 'user', content: 'Hello' }],
     })).rejects.toThrow('Invalid API key');
   });
