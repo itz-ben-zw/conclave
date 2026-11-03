@@ -1,0 +1,64 @@
+name: Conclave CI
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master, "fix/**"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: conclave
+          POSTGRES_PASSWORD: conclave
+          POSTGRES_DB: conclave_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U conclave -d conclave_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: conclave
+    env:
+      DATABASE_URL: postgresql://conclave:conclave@localhost:5432/conclave_ci?schema=public
+      FRONTEND_URL: http://localhost:3000
+      SESSION_SECRET: ci-only-secret-change-this-to-a-random-32-character-value
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+      OPENAI_API_KEY: ci-placeholder-not-a-real-key
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: conclave/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
+      - name: Build API
+        run: pnpm --filter @conclave/api build
+
+      - name: Build worker
+        run: pnpm --filter @conclave/worker build
+
+      - name: Build web
+        run: pnpm --filter @conclave/web build
