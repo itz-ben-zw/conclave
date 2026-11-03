@@ -83,6 +83,8 @@ describe('room ownership and tenant isolation integration', () => {
 
     const privateRoutes = [
       { method: 'GET', url: `/api/v1/rooms/${roomId}` },
+      { method: 'PATCH', url: `/api/v1/rooms/${roomId}`, payload: { title: 'Hijacked room title' } },
+      { method: 'DELETE', url: `/api/v1/rooms/${roomId}` },
       { method: 'GET', url: `/api/v1/rooms/${roomId}/messages` },
       { method: 'GET', url: `/api/v1/rooms/${roomId}/agents` },
       { method: 'POST', url: `/api/v1/rooms/${roomId}/agents`, payload: { agentId: otherAgentId, position: 0, enabled: true } },
