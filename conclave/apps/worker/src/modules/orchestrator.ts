@@ -48,6 +48,9 @@ export async function runOrchestrationCycle(
         lockOwner: workerId,
         lockExpiresAt: { gt: new Date() },
         currentTurn: roomRun.currentTurn,
+        // startedAt is the execution-generation token. A stop/restart or
+        // pause/resume changes it, fencing responses from the prior run.
+        startedAt: roomRun.startedAt,
       },
       data: { heartbeatAt: new Date() },
     });
