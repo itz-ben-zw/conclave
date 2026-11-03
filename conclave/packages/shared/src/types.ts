@@ -84,6 +84,16 @@ export interface AgentMemory {
   createdAt: Date;
 }
 
+export interface RoomMemory {
+  id: string;
+  roomId: string;
+  content: string;
+  confidence: number;
+  source: string;
+  expiresAt: Date | null;
+  createdAt: Date;
+}
+
 export interface UserMemory {
   id: string;
   userId: string;
