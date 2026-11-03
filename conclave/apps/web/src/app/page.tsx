@@ -1,6 +1,6 @@
 'use client';
 
-import { getRooms, createRoom } from '@/lib/api';
+import { getRooms, createRoom, signOut } from '@/lib/api';
 import React from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -43,7 +43,15 @@ export default function Home() {
 
   return (
     <div className="max-w-4xl mx-auto p-6">
-      <h1 className="text-3xl font-bold mb-2">Conclave</h1>
+      <div className="mb-2 flex items-center justify-between">
+        <h1 className="text-3xl font-bold">Conclave</h1>
+        <button
+          onClick={async () => { await signOut(); router.replace('/login'); }}
+          className="rounded-lg border px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+        >
+          Sign out
+        </button>
+      </div>
       <p className="text-gray-600 mb-6">
         Multi-agent AI social and collaboration platform
       </p>
