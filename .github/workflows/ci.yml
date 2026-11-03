@@ -73,5 +73,8 @@ jobs:
       - name: Run tests
         run: pnpm test
 
+      - name: Prepare workspace environment file
+        run: cp .env.example .env
+
       - name: Build applications
         run: pnpm build
