@@ -27,9 +27,17 @@ export function registerEventRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: 'Invalid event cursor for this room' });
     }
 
-    // The first connection starts "now". The client refreshes its initial snapshot
-    // after the stream opens, closing the gap between its first fetch and subscription.
-    let cursor = lastEvent ?? { id: '', createdAt: new Date() };
+    // On a new connection, anchor to the newest persisted event using the
+    // database's own timestamps. The client refreshes its snapshot on "open";
+    // events committed after this query are then delivered by the stream.
+    const latestEvent = !lastEventId
+      ? await prisma.roomEvent.findFirst({
+          where: { roomId },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { id: true, createdAt: true },
+        })
+      : null;
+    let cursor = lastEvent ?? latestEvent ?? { id: '', createdAt: new Date(0) };
 
     reply.hijack();
     const response = reply.raw;
