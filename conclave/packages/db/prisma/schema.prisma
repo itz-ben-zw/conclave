@@ -1,0 +1,289 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  passwordHash String?
+  name      String?
+  image     String?
+  emailVerified DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  accounts   Account[]
+  sessions   Session[]
+  rooms      Room[]
+  agents     Agent[]
+  memories   UserMemory[]
+  credentials ProviderCredential[]
+  roomMembers RoomMember[]
+  memoryPermissions MemoryPermission[]
+}
+
+model Account {
+  id                String  @id @default(uuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  generation   String   @default("")
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expires])
+}
+
+model Room {
+  id                String        @id @default(uuid())
+  ownerId           String
+  title             String
+  status            String        @default("idle")
+  autonomousEnabled Boolean       @default(false)
+  maxConsecutiveTurns Int         @default(12)
+  maxDiscussionMinutes Int        @default(10)
+  maxResponseTokens   Int         @default(500)
+  maxActiveAgents     Int         @default(3)
+  humanStopEnabled    Boolean     @default(true)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  owner          User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members        RoomMember[]
+  messages       Message[]
+  agentRuns      AgentRun[]
+  roomEvents     RoomEvent[]
+  roomMemories   RoomMemory[]
+  roomSettings   RoomSettings?
+  roomRun        RoomRun?
+
+  @@index([ownerId])
+  @@index([status])
+}
+
+model Agent {
+  id          String   @id @default(uuid())
+  ownerId     String
+  name        String
+  provider    String
+  model       String
+  systemPrompt String?
+  personality String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner       User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  memberships RoomMember[]
+  runs        AgentRun[]
+  memories    AgentMemory[]
+  permissions MemoryPermission[]
+
+  @@index([ownerId])
+  @@index([provider])
+}
+
+model RoomMember {
+  id        String   @id @default(uuid())
+  roomId    String
+  agentId   String?
+  userId    String?
+  role      String   @default("participant")
+  enabled   Boolean  @default(true)
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  room   Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  agent  Agent?    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  user   User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@index([agentId])
+  @@index([userId])
+  @@unique([roomId, agentId])
+  @@unique([roomId, userId])
+}
+
+model Message {
+  id              String   @id @default(uuid())
+  roomId          String
+  senderType      String
+  senderId        String?
+  content         String
+  providerRequestId String?
+  idempotencyKey  String?  @unique
+  tokenUsage      Json?
+  createdAt       DateTime @default(now())
+
+  room   Room   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@index([createdAt])
+  @@index([senderType, senderId])
+}
+
+model AgentRun {
+  id            String   @id @default(uuid())
+  agentId       String
+  roomId        String
+  status        String   @default("idle")
+  usage         Json?
+  idempotencyKey String?
+  startedAt     DateTime?
+  completedAt   DateTime?
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  room  Room  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@index([roomId])
+  @@index([status])
+  @@unique([idempotencyKey])
+}
+
+model AgentMemory {
+  id        String   @id @default(uuid())
+  agentId   String
+  content   String
+  confidence Float   @default(0.8)
+  source    String   @default("manual")
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+}
+
+model UserMemory {
+  id         String   @id @default(uuid())
+  userId     String
+  content    String
+  confidence Float    @default(0.8)
+  source     String   @default("manual")
+  visibility String   @default("agents")
+  expiresAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model RoomMemory {
+  id         String   @id @default(uuid())
+  roomId     String
+  content    String
+  confidence Float    @default(0.8)
+  source     String   @default("manual")
+  expiresAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@index([expiresAt])
+}
+
+model RoomEvent {
+  id        String   @id @default(uuid())
+  roomId    String
+  eventType String
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@index([createdAt])
+}
+
+model ProviderCredential {
+  id             String   @id @default(uuid())
+  userId         String
+  provider       String
+  encryptedSecret String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@unique([userId, provider])
+}
+
+model RoomSettings {
+  id                        String   @id @default(uuid())
+  roomId                    String   @unique
+  autonomousEnabled         Boolean  @default(false)
+  maxConsecutiveAgentTurns  Int      @default(12)
+  maxDiscussionDurationMinutes Int   @default(10)
+  maxResponseTokens         Int      @default(500)
+  maxActiveAgents           Int      @default(3)
+  humanStopEnabled          Boolean  @default(true)
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+}
+
+model MemoryPermission {
+  id        String   @id @default(uuid())
+  agentId   String
+  userId    String
+  canRead   Boolean  @default(false)
+  canWrite  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  user  User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@index([userId])
+  @@unique([agentId, userId])
+}
+
+model RoomRun {
+  id           String   @id @default(uuid())
+  roomId       String
+  status       String   @default("idle")
+  currentTurn  Int      @default(0)
+  totalTurns   Int      @default(0)
+  runSequence  Int      @default(0)
+  lastAgentId  String?
+  startedAt    DateTime?
+  pausedAt     DateTime?
+  completedAt  DateTime?
+  heartbeatAt  DateTime?
+  lockOwner    String?
+  lockExpiresAt DateTime?
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@index([status])
+  @@index([lockOwner])
+  @@unique([roomId])
+}

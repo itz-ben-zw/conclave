@@ -1,0 +1,503 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { mockPrisma, mockCreate } = vi.hoisted(() => {
+  let sequence = 0;
+  const rooms = new Map<string, any>();
+  const agents = new Map<string, any>();
+  const roomRuns = new Map<string, any>();
+  const roomMembers: any[] = [];
+  const messages: any[] = [];
+  const agentRuns: any[] = [];
+  const roomEvents: any[] = [];
+
+  const nextId = (prefix: string) => `${prefix}_${++sequence}`;
+
+  const prisma: any = {
+    rooms,
+    agents,
+    roomRuns,
+    roomMembers,
+    messages,
+    agentRuns,
+    roomEvents,
+
+    reset() {
+      sequence = 0;
+      rooms.clear();
+      agents.clear();
+      roomRuns.clear();
+      roomMembers.length = 0;
+      messages.length = 0;
+      agentRuns.length = 0;
+      roomEvents.length = 0;
+    },
+
+    async seedRoomWithTwoAgents() {
+      const roomId = 'room_test';
+      const room = {
+        id: roomId,
+        ownerId: 'user_test',
+        title: 'Test room',
+        status: 'running',
+        autonomousEnabled: true,
+        maxConsecutiveTurns: 12,
+        maxDiscussionMinutes: 10,
+        maxResponseTokens: 500,
+        maxActiveAgents: 3,
+        humanStopEnabled: true,
+      };
+      rooms.set(roomId, room);
+
+      const agentA = {
+        id: 'agent_a',
+        ownerId: 'user_test',
+        name: 'ChatGPT',
+        provider: 'openai',
+        model: 'gpt-4o',
+        systemPrompt: null,
+      };
+      const agentB = {
+        id: 'agent_b',
+        ownerId: 'user_test',
+        name: 'Gemini',
+        provider: 'openai',
+        model: 'gpt-4o',
+        systemPrompt: null,
+      };
+      agents.set(agentA.id, agentA);
+      agents.set(agentB.id, agentB);
+      roomMembers.push(
+        { id: 'member_a', roomId, agentId: agentA.id, enabled: true, position: 0 },
+        { id: 'member_b', roomId, agentId: agentB.id, enabled: true, position: 1 }
+      );
+
+      const roomRunId = 'room_run_test';
+      roomRuns.set(roomRunId, {
+        id: roomRunId,
+        roomId,
+        status: 'running',
+        currentTurn: 0,
+        totalTurns: 0,
+        runSequence: 1,
+        lastAgentId: null,
+      });
+
+      return { roomId, agentAId: agentA.id, agentBId: agentB.id, roomRunId };
+    },
+
+    getRoomRun(id: string) {
+      return roomRuns.get(id);
+    },
+    getRoomMessages(roomId: string) {
+      return messages.filter((message) => message.roomId === roomId);
+    },
+    getRoomAgentRuns(roomId: string) {
+      return agentRuns.filter((run) => run.roomId === roomId);
+    },
+    agentRunCreate(args: any) {
+      return prisma.agentRun.create(args);
+    },
+    messageCreate(args: any) {
+      return prisma.message.create(args);
+    },
+
+    roomRun: {
+      async findUnique({ where }: any) {
+        const run = roomRuns.get(where.id);
+        return run ? { ...run, room: rooms.get(run.roomId) } : null;
+      },
+      async updateMany({ where, data }: any) {
+        const run = roomRuns.get(where.id);
+        if (!run) return { count: 0 };
+        if (where.status && run.status !== where.status) return { count: 0 };
+        if (where.lockOwner && run.lockOwner !== where.lockOwner) return { count: 0 };
+        if (
+          where.lockExpiresAt?.gt &&
+          (!run.lockExpiresAt || run.lockExpiresAt.getTime() <= where.lockExpiresAt.gt.getTime())
+        ) return { count: 0 };
+        if (where.currentTurn !== undefined && run.currentTurn !== where.currentTurn) {
+          return { count: 0 };
+        }
+        if (where.runSequence !== undefined && run.runSequence !== where.runSequence) {
+          return { count: 0 };
+        }
+        if (where.startedAt !== undefined) {
+          const expected = where.startedAt?.getTime?.() ?? where.startedAt;
+          const actual = run.startedAt?.getTime?.() ?? run.startedAt ?? null;
+          if (actual !== expected) return { count: 0 };
+        }
+        Object.assign(run, data);
+        return { count: 1 };
+      },
+      async update({ where, data }: any) {
+        const run = roomRuns.get(where.id);
+        if (!run) throw new Error('RoomRun not found');
+        Object.assign(run, data);
+        return run;
+      },
+    },
+
+    roomMember: {
+      async findMany({ where }: any) {
+        return roomMembers
+          .filter((member) => member.roomId === where.roomId && member.enabled === where.enabled)
+          .sort((a, b) => a.position - b.position)
+          .map((member) => ({ ...member, agent: agents.get(member.agentId) ?? null }));
+      },
+    },
+
+    agentMemory: { async findMany() { return []; } },
+    userMemory: { async findMany() { return []; } },
+    roomMemory: { async findMany() { return []; } },
+
+    message: {
+      async findUnique({ where }: any) {
+        return messages.find((message) => message.idempotencyKey === where.idempotencyKey) ?? null;
+      },
+      async findMany({ where, take }: any) {
+        return messages
+          .filter((message) => message.roomId === where.roomId)
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+          .slice(0, take);
+      },
+      async create({ data }: any) {
+        const message = { id: nextId('message'), createdAt: new Date(), ...data };
+        messages.push(message);
+        return message;
+      },
+    },
+
+    agentRun: {
+      async findUnique({ where }: any) {
+        return agentRuns.find((run) => run.idempotencyKey === where.idempotencyKey) ?? null;
+      },
+      async create({ data }: any) {
+        if (agentRuns.some((run) => run.idempotencyKey === data.idempotencyKey)) {
+          throw new Error('Duplicate idempotency key');
+        }
+        const run = { id: nextId('agent_run'), ...data };
+        agentRuns.push(run);
+        return run;
+      },
+      async update({ where, data }: any) {
+        const run = agentRuns.find((item) => item.id === where.id);
+        if (!run) throw new Error(`AgentRun not found for primary key ${where.id}`);
+        Object.assign(run, data);
+        return run;
+      },
+    },
+
+    room: {
+      async update({ where, data }: any) {
+        const room = rooms.get(where.id);
+        if (!room) throw new Error('Room not found');
+        Object.assign(room, data);
+        return room;
+      },
+    },
+
+    roomEvent: {
+      async create({ data }: any) {
+        const event = { id: nextId('event'), createdAt: new Date(), ...data };
+        roomEvents.push(event);
+        return event;
+      },
+    },
+
+    async $transaction(work: any) {
+      if (typeof work === 'function') return work(prisma);
+      return Promise.all(work);
+    },
+  };
+
+  return { mockPrisma: prisma, mockCreate: vi.fn() };
+});
+
+vi.mock('@conclave/db', () => ({ prisma: mockPrisma }));
+vi.mock('@conclave/shared', () => {
+  class MockProvider {
+    async generate(request: any) {
+      const response = await mockCreate(request);
+      if (response && typeof response.content === 'string') return response;
+      const usage = response?.usage;
+      return {
+        content: response?.output_text ?? '',
+        providerRequestId: response?.id ?? null,
+        tokenUsage: usage ? {
+          inputTokens: usage.input_tokens ?? 0,
+          outputTokens: usage.output_tokens ?? 0,
+          totalTokens: usage.total_tokens ?? 0,
+        } : null,
+        latencyMs: 0,
+      };
+    }
+  }
+  return {
+    OpenAIProvider: MockProvider,
+    GeminiProvider: MockProvider,
+    AnthropicProvider: MockProvider,
+  };
+});
+
+process.env.OPENAI_API_KEY = 'sk-test-fake-key-for-unit-tests';
+
+import { runOrchestrationCycle } from './orchestrator';
+
+describe('runOrchestrationCycle', () => {
+  beforeEach(() => {
+    mockPrisma.reset();
+    mockPrisma.roomMemory.findMany = async () => [];
+    mockCreate.mockReset();
+  });
+
+  it('selects agents in round-robin order and persists each response', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockCreate
+      .mockResolvedValueOnce({ id: 'resp_1', output_text: 'A turn', usage: { input_tokens: 2, output_tokens: 3, total_tokens: 5 } })
+      .mockResolvedValueOnce({ id: 'resp_2', output_text: 'B turn', usage: { input_tokens: 2, output_tokens: 3, total_tokens: 5 } });
+
+    const first = await runOrchestrationCycle(roomRunId);
+    const second = await runOrchestrationCycle(roomRunId);
+
+    expect(first).toMatchObject({ spoke: true, agentName: 'ChatGPT' });
+    expect(second).toMatchObject({ spoke: true, agentName: 'Gemini' });
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(2);
+    expect(mockPrisma.getRoomRun(roomRunId).totalTurns).toBe(2);
+    expect(mockPrisma.getRoomMessages('room_test').map((message: any) => message.content))
+      .toEqual(['A turn', 'B turn']);
+    expect(mockPrisma.getRoomAgentRuns('room_test').every((run: any) => run.status === 'completed'))
+      .toBe(true);
+  });
+
+  it('updates AgentRun using its database primary key, not the idempotency key', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockCreate.mockResolvedValueOnce({
+      id: 'resp_primary_key_test',
+      output_text: 'Saved correctly',
+      usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+    });
+
+    await runOrchestrationCycle(roomRunId);
+
+    const [run] = mockPrisma.getRoomAgentRuns(roomId);
+    expect(run.id).not.toBe(run.idempotencyKey);
+    expect(run.status).toBe('completed');
+  });
+
+  it('uses the room response-token limit', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockPrisma.rooms.get('room_test').maxResponseTokens = 900;
+    mockCreate.mockResolvedValueOnce({
+      id: 'resp_token_limit',
+      output_text: 'Limited response',
+      usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+    });
+
+    await runOrchestrationCycle(roomRunId);
+
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({
+      maxTokens: 900,
+    }));
+  });
+
+  it('does not call a provider when the room is paused', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockPrisma.getRoomRun(roomRunId).status = 'paused';
+
+    const result = await runOrchestrationCycle(roomRunId);
+
+    expect(result).toEqual({ spoke: false, reason: 'room not running' });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('returns without a provider call when no enabled agents exist', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockPrisma.roomMembers.forEach((member: any) => { member.enabled = false; });
+
+    const result = await runOrchestrationCycle(roomRunId);
+
+    expect(result).toEqual({ spoke: false, reason: 'no agents' });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('does not repeat a turn already marked completed', async () => {
+    const { roomRunId, roomId, agentAId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockPrisma.agentRuns.push({
+      id: 'already_completed',
+      agentId: agentAId,
+      roomId,
+      status: 'completed',
+      idempotencyKey: `run:${roomRunId}:1:1`,
+    });
+
+    const result = await runOrchestrationCycle(roomRunId);
+
+    expect(result).toEqual({ spoke: false, reason: 'turn already completed' });
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+  });
+
+  it('marks the run failed and does not advance the scheduler after provider failure', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockCreate.mockRejectedValueOnce(new Error('Provider unavailable'));
+
+    await expect(runOrchestrationCycle(roomRunId)).rejects.toThrow('Provider unavailable');
+
+    const [run] = mockPrisma.getRoomAgentRuns(roomId);
+    expect(run.status).toBe('failed');
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+  });
+
+  it('reconciles a persisted message without calling the provider again', async () => {
+    const { roomRunId, roomId, agentAId } = await mockPrisma.seedRoomWithTwoAgents();
+    const idempotencyKey = `run:${roomRunId}:1:1`;
+    const run = await mockPrisma.agentRunCreate({
+      data: {
+        agentId: agentAId,
+        roomId,
+        status: 'running',
+        idempotencyKey,
+        startedAt: new Date(),
+      },
+    });
+    await mockPrisma.messageCreate({
+      data: {
+        roomId,
+        senderType: 'agent',
+        senderId: agentAId,
+        content: 'Already persisted response',
+        providerRequestId: 'provider-response-id',
+        idempotencyKey,
+      },
+    });
+
+    const result = await runOrchestrationCycle(roomRunId);
+
+    expect(result).toMatchObject({ spoke: true, agentName: 'ChatGPT' });
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(1);
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].id).toBe(run.id);
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('completed');
+    expect(mockPrisma.getRoomMessages(roomId)).toHaveLength(1);
+  });
+
+  it('refuses to start when the supplied worker does not own the lease', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    const roomRun = mockPrisma.getRoomRun(roomRunId);
+    roomRun.lockOwner = 'worker-owner';
+    roomRun.lockExpiresAt = new Date(Date.now() + 20_000);
+
+    const result = await runOrchestrationCycle(roomRunId, 'worker-other');
+
+    expect(result).toEqual({ spoke: false, reason: 'worker lease not owned' });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('does not create an AgentRun after the worker loses its lease', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    const roomRun = mockPrisma.getRoomRun(roomRunId);
+    roomRun.lockOwner = 'worker-owner';
+    roomRun.lockExpiresAt = new Date(Date.now() + 20_000);
+
+    const originalFindUnique = mockPrisma.agentRun.findUnique;
+    mockPrisma.agentRun.findUnique = async () => {
+      roomRun.lockOwner = 'worker-other';
+      return null;
+    };
+
+    try {
+      await expect(runOrchestrationCycle(roomRunId, 'worker-owner'))
+        .rejects.toThrow('Worker lease was lost');
+      expect(mockPrisma.getRoomAgentRuns('room_test')).toHaveLength(0);
+      expect(mockCreate).not.toHaveBeenCalled();
+    } finally {
+      mockPrisma.agentRun.findUnique = originalFindUnique;
+    }
+  });
+
+  it('does not mark a provider failure terminal after the worker loses its lease', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    const roomRun = mockPrisma.getRoomRun(roomRunId);
+    roomRun.lockOwner = 'worker-owner';
+    roomRun.lockExpiresAt = new Date(Date.now() + 20_000);
+
+    mockCreate.mockImplementationOnce(async () => {
+      roomRun.lockOwner = 'worker-other';
+      throw new Error('Provider unavailable');
+    });
+
+    await expect(runOrchestrationCycle(roomRunId, 'worker-owner'))
+      .rejects.toThrow('Provider unavailable');
+
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('running');
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+  });
+
+  it('does not persist a provider response after the worker loses its lease', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    const roomRun = mockPrisma.getRoomRun(roomRunId);
+    roomRun.lockOwner = 'worker-owner';
+    roomRun.lockExpiresAt = new Date(Date.now() + 20_000);
+
+    mockCreate.mockImplementationOnce(async () => {
+      roomRun.lockOwner = 'worker-other';
+      return {
+        id: 'resp_after_lease_loss',
+        output_text: 'Must not be persisted',
+        usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+      };
+    });
+
+    await expect(runOrchestrationCycle(roomRunId, 'worker-owner'))
+      .rejects.toThrow('Worker lease was lost');
+
+    expect(mockPrisma.getRoomMessages(roomId)).toHaveLength(0);
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('running');
+  });
+
+  it('rejects a response from an earlier room execution after restart or resume', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    const roomRun = mockPrisma.getRoomRun(roomRunId);
+    const originalStartedAt = new Date(Date.now() - 5_000);
+    roomRun.startedAt = originalStartedAt;
+    roomRun.lockOwner = 'worker-owner';
+    roomRun.lockExpiresAt = new Date(Date.now() + 20_000);
+
+    mockCreate.mockImplementationOnce(async () => {
+      roomRun.startedAt = new Date(originalStartedAt.getTime() + 1_000);
+      roomRun.runSequence = 2;
+      return {
+        id: 'resp_from_previous_execution',
+        output_text: 'Must not enter the restarted room',
+        usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+      };
+    });
+
+    await expect(runOrchestrationCycle(roomRunId, 'worker-owner'))
+      .rejects.toThrow('Worker lease was lost');
+
+    expect(mockPrisma.getRoomMessages(roomId)).toHaveLength(0);
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('running');
+  });
+
+  it('does not call a provider if the lease is lost while preparing context', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    const roomRun = mockPrisma.getRoomRun(roomRunId);
+    roomRun.lockOwner = 'worker-owner';
+    roomRun.lockExpiresAt = new Date(Date.now() + 20_000);
+
+    mockPrisma.roomMemory.findMany = async () => {
+      roomRun.lockOwner = 'worker-other';
+      return [];
+    };
+
+    await expect(runOrchestrationCycle(roomRunId, 'worker-owner'))
+      .rejects.toThrow('Worker lease was lost');
+
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockPrisma.getRoomMessages(roomId)).toHaveLength(0);
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('running');
+  });
+});

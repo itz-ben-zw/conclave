@@ -1,0 +1,208 @@
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+
+export async function apiRequest(path: string, init?: RequestInit) {
+  const res = await fetch(`${API_BASE}/api/v1${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers || {}),
+    },
+    credentials: 'include',
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    let message = text || `API error ${res.status}`;
+    try {
+      const payload = JSON.parse(text);
+      if (typeof payload.error === 'string') message = payload.error;
+    } catch {
+      // Keep the raw response text when it is not JSON.
+    }
+    throw new Error(message);
+  }
+
+  return res.json();
+}
+
+export async function getRooms() {
+  return apiRequest('/rooms');
+}
+
+export async function createRoom(data: {
+  title: string;
+  autonomousEnabled?: boolean;
+  turnLimit?: number;
+  maxDiscussionMinutes?: number;
+  maxResponseTokens?: number;
+}) {
+  return apiRequest('/rooms', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function getRoom(id: string) {
+  return apiRequest(`/rooms/${id}`);
+}
+
+export async function sendMessage(roomId: string, content: string) {
+  return apiRequest(`/rooms/${roomId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ content }),
+  });
+}
+
+export async function startRoom(roomId: string) {
+  return apiRequest(`/rooms/${roomId}/start`, { method: 'POST' });
+}
+
+export async function pauseRoom(roomId: string) {
+  return apiRequest(`/rooms/${roomId}/pause`, { method: 'POST' });
+}
+
+export async function resumeRoom(roomId: string) {
+  return apiRequest(`/rooms/${roomId}/resume`, { method: 'POST' });
+}
+
+export async function stopRoom(roomId: string) {
+  return apiRequest(`/rooms/${roomId}/stop`, { method: 'POST' });
+}
+
+export async function getRoomStatus(roomId: string) {
+  return apiRequest(`/rooms/${roomId}/status`);
+}
+
+export function sseEventStream(roomId: string, onEvent: (data: any) => void) {
+  const es = new EventSource(
+    `${API_BASE}/api/v1/rooms/${roomId}/events`,
+    { withCredentials: true }
+  );
+
+  es.onmessage = (event) => {
+    try {
+      onEvent(JSON.parse(event.data));
+    } catch {
+      // Ignore malformed server events.
+    }
+  };
+
+  return es;
+}
+
+export async function getSession() {
+  return apiRequest('/auth/session');
+}
+
+export async function signIn(email: string, password: string) {
+  return apiRequest('/auth/sign-in', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function registerAccount(email: string, password: string, name?: string) {
+  return apiRequest('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ email, password, name }),
+  });
+}
+
+export async function signOut() {
+  return apiRequest('/auth/sign-out', { method: 'POST' });
+}
+
+export async function getAgents() {
+  return apiRequest('/agents');
+}
+
+export async function createAgent(data: {
+  name: string;
+  provider: 'openai' | 'gemini' | 'anthropic';
+  model: string;
+  systemPrompt?: string;
+  personality?: string;
+}) {
+  return apiRequest('/agents', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function getRoomAgents(roomId: string) {
+  return apiRequest(`/rooms/${roomId}/agents`);
+}
+
+export async function addAgentToRoom(roomId: string, agentId: string, position = 0) {
+  return apiRequest(`/rooms/${roomId}/agents`, {
+    method: 'POST',
+    body: JSON.stringify({ agentId, position, enabled: true }),
+  });
+}
+
+export async function removeAgentFromRoom(roomId: string, agentId: string) {
+  return apiRequest(`/rooms/${roomId}/agents/${agentId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getUserMemories() {
+  return apiRequest('/users/me/memories');
+}
+
+export async function createUserMemory(data: {
+  content: string;
+  visibility: 'private' | 'agents' | 'all';
+  confidence?: number;
+  source?: string;
+  expiresAt?: string;
+}) {
+  return apiRequest('/users/me/memories', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteUserMemory(memoryId: string) {
+  return apiRequest(`/users/me/memories/${memoryId}`, { method: 'DELETE' });
+}
+
+export async function getRoomMemories(roomId: string) {
+  return apiRequest(`/rooms/${roomId}/memories`);
+}
+
+export async function createRoomMemory(roomId: string, data: {
+  content: string;
+  confidence?: number;
+  source?: string;
+  expiresAt?: string;
+}) {
+  return apiRequest(`/rooms/${roomId}/memories`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteRoomMemory(roomId: string, memoryId: string) {
+  return apiRequest(`/rooms/${roomId}/memories/${memoryId}`, { method: 'DELETE' });
+}
+
+export async function getAgentMemories(agentId: string) {
+  return apiRequest(`/agents/${agentId}/memories`);
+}
+
+export async function createAgentMemory(agentId: string, data: {
+  content: string;
+  confidence?: number;
+  source?: string;
+  expiresAt?: string;
+}) {
+  return apiRequest(`/agents/${agentId}/memories`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteAgentMemory(agentId: string, memoryId: string) {
+  return apiRequest(`/agents/${agentId}/memories/${memoryId}`, { method: 'DELETE' });
+}

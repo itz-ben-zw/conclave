@@ -1,0 +1,21 @@
+{
+  "name": "conclave",
+  "private": true,
+  "description": "Multi-agent AI social and collaboration platform",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "node scripts/run-workspace.mjs dev",
+    "build": "node scripts/run-workspace.mjs build",
+    "db:generate": "pnpm --filter @conclave/db exec prisma generate",
+    "db:push": "node scripts/run-workspace.mjs db:push",
+    "db:studio": "pnpm --filter @conclave/db exec prisma studio",
+    "lint": "pnpm --filter @conclave/shared lint && pnpm --filter @conclave/api lint && pnpm --filter @conclave/worker lint && pnpm --filter @conclave/web lint",
+    "test": "node scripts/run-workspace.mjs test"
+  },
+  "devDependencies": {
+    "turbo": "^2.4.2",
+    "typescript": "^5.7.2",
+    "@repo/eslint-config": "workspace:*",
+    "@repo/ts-config": "workspace:*"
+  }
+}
