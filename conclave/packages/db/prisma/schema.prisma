@@ -270,6 +270,7 @@ model RoomRun {
   status       String   @default("idle")
   currentTurn  Int      @default(0)
   totalTurns   Int      @default(0)
+  runSequence  Int      @default(0)
   lastAgentId  String?
   startedAt    DateTime?
   pausedAt     DateTime?
