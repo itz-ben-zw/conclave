@@ -71,6 +71,28 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
     }
   }
 
+  async function handleAddAgent() {
+    if (!selectedAgent) return;
+    setAgentError('');
+    try {
+      await addAgentToRoom(roomId, selectedAgent, roomAgents.length);
+      setSelectedAgent('');
+      await loadRoom();
+    } catch (err) {
+      setAgentError(err instanceof Error ? err.message : 'Could not add agent');
+    }
+  }
+
+  async function handleRemoveAgent(agentId: string) {
+    setAgentError('');
+    try {
+      await removeAgentFromRoom(roomId, agentId);
+      await loadRoom();
+    } catch (err) {
+      setAgentError(err instanceof Error ? err.message : 'Could not remove agent');
+    }
+  }
+
   return (
     <div className="max-w-4xl mx-auto p-6 h-[calc(100vh-4rem)] flex flex-col">
       <div className="flex items-center justify-between mb-6">
