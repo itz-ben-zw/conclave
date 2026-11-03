@@ -130,6 +130,7 @@ model Message {
   senderId        String?
   content         String
   providerRequestId String?
+  idempotencyKey  String?  @unique
   tokenUsage      Json?
   createdAt       DateTime @default(now())
 
