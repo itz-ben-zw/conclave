@@ -122,6 +122,10 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
       },
     },
 
+    agentMemory: { async findMany() { return []; } },
+    userMemory: { async findMany() { return []; } },
+    roomMemory: { async findMany() { return []; } },
+
     message: {
       async findMany({ where, take }: any) {
         return messages
