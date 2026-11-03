@@ -64,6 +64,47 @@ export default function AgentsPage() {
     }
   }
 
+  async function toggleAgentMemories(agentId: string) {
+    if (expandedAgentId === agentId) {
+      setExpandedAgentId(null);
+      return;
+    }
+    setExpandedAgentId(agentId);
+    setMemoryError('');
+    setMemoryDraft('');
+    try {
+      setAgentMemories(await getAgentMemories(agentId));
+    } catch (value) {
+      setMemoryError(value instanceof Error ? value.message : 'Could not load agent memory');
+    }
+  }
+
+  async function handleCreateAgentMemory(agentId: string, event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!memoryDraft.trim()) return;
+    setMemoryError('');
+    try {
+      const memory = await createAgentMemory(agentId, {
+        content: memoryDraft.trim(),
+        source: 'manual',
+        confidence: 0.8,
+      });
+      setAgentMemories((current) => [memory, ...current]);
+      setMemoryDraft('');
+    } catch (value) {
+      setMemoryError(value instanceof Error ? value.message : 'Could not save agent memory');
+    }
+  }
+
+  async function handleDeleteAgentMemory(agentId: string, memoryId: string) {
+    try {
+      await deleteAgentMemory(agentId, memoryId);
+      setAgentMemories((current) => current.filter((memory) => memory.id !== memoryId));
+    } catch (value) {
+      setMemoryError(value instanceof Error ? value.message : 'Could not delete agent memory');
+    }
+  }
+
   return (
     <main className="mx-auto max-w-5xl space-y-8 px-6 py-8">
       <header className="flex items-center justify-between">
