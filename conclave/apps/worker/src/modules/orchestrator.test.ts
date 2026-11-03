@@ -188,12 +188,26 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
 });
 
 vi.mock('@conclave/db', () => ({ prisma: mockPrisma }));
-vi.mock('openai', () => ({
-  default: class OpenAI {
-    responses = { create: mockCreate };
-    models = { list: vi.fn().mockResolvedValue({ data: [] }) };
-    constructor(_config: { apiKey?: string; baseURL?: string }) {}
+vi.mock('@conclave/shared', () => ({
+  OpenAIProvider: class MockOpenAIProvider {
+    async generate(request: any) {
+      const response = await mockCreate({
+        model: request.model,
+        input: request.messages,
+        instructions: request.systemPrompt,
+        max_output_tokens: request.maxTokens,
+        temperature: request.temperature,
+      });
+      return {
+        content: response.output_text,
+        providerRequestId: response.id,
+        tokenUsage: response.usage,
+        latencyMs: 0,
+      };
+    }
   },
+  GeminiProvider: class MockGeminiProvider {},
+  AnthropicProvider: class MockAnthropicProvider {},
 }));
 
 process.env.OPENAI_API_KEY = 'sk-test-fake-key-for-unit-tests';
@@ -283,7 +297,7 @@ describe('runOrchestrationCycle', () => {
       agentId: agentAId,
       roomId,
       status: 'completed',
-      idempotencyKey: `run:${roomRunId}:1`,
+      idempotencyKey: `run:${roomRunId}:1:1`,
     });
 
     const result = await runOrchestrationCycle(roomRunId);
