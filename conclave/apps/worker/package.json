@@ -2,9 +2,9 @@
   "name": "@conclave/worker",
   "private": true,
   "scripts": {
-    "dev": "tsx watch src/worker.ts",
+    "dev": "node --env-file=../../.env --import tsx --watch src/worker.ts",
     "build": "tsc --noEmit",
-    "start": "tsx src/worker.ts",
+    "start": "node --env-file=../../.env --import tsx src/worker.ts",
     "lint": "echo \"lint: worker\"",
     "test": "vitest run"
   },
