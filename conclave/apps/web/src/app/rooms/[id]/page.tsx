@@ -1,6 +1,6 @@
 'use client';
 
-import { getRoom, sendMessage, startRoom, pauseRoom, resumeRoom, stopRoom, getRoomStatus } from '@/lib/api';
+import { getRoom, sendMessage, startRoom, pauseRoom, resumeRoom, stopRoom, getRoomStatus, getAgents, addAgentToRoom, removeAgentFromRoom } from '@/lib/api';
 import React from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -10,10 +10,18 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
   const [content, setContent] = React.useState('');
   const [status, setStatus] = React.useState<any>(null);
   const [sending, setSending] = React.useState(false);
+  const [availableAgents, setAvailableAgents] = React.useState<any[]>([]);
+  const [roomAgents, setRoomAgents] = React.useState<any[]>([]);
+  const [selectedAgent, setSelectedAgent] = React.useState('');
+  const [agentError, setAgentError] = React.useState('');
 
   React.useEffect(() => {
     loadRoom();
     loadStatus();
+    getAgents().then(setAvailableAgents).catch((err) => {
+      if (err instanceof Error && err.message === 'Not authenticated') router.replace('/login');
+      else console.error(err);
+    });
 
     // SSE for real-time updates
     const es = new EventSource(
@@ -25,12 +33,13 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
       void loadStatus();
     };
     return () => es.close();
-  }, [roomId]);
+  }, [roomId, router]);
 
   async function loadRoom() {
     try {
       const data = await getRoom(roomId);
       setMessages(data.messages || []);
+      setRoomAgents((data.members || []).filter((member: any) => member.agent).map((member: any) => member.agent));
     } catch (err) {
       if (err instanceof Error && err.message === 'Not authenticated') router.replace('/login');
       else console.error(err);
@@ -61,12 +70,6 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
       setSending(false);
     }
   }
-
-  const senderColor = (type: string) => {
-    if (type === 'human') return 'bg-blue-100 text-blue-900';
-    if (type === 'agent') return 'bg-gray-100 text-gray-900';
-    return 'bg-gray-200 text-gray-600';
-  };
 
   return (
     <div className="max-w-4xl mx-auto p-6 h-[calc(100vh-4rem)] flex flex-col">
