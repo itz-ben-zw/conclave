@@ -6,7 +6,8 @@
     "build": "tsc --noEmit",
     "start": "tsx src/server.ts",
     "lint": "echo \"lint: api\"",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.config.integration.ts"
   },
   "dependencies": {
     "@conclave/db": "workspace:*",
