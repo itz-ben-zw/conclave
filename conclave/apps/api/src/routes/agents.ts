@@ -55,7 +55,9 @@ export function registerAgentRoutes(app: FastifyInstance) {
     if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
 
     const { id } = req.params as { id: string };
-    const data = UpdateAgentSchema.parse(req.body);
+    const parsed = UpdateAgentSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.message });
+    const data = parsed.data;
     const updated = await prisma.agent.updateMany({
       where: { id, ownerId: userId },
       data,
