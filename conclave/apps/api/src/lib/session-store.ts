@@ -9,7 +9,7 @@ const DEFAULT_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const prismaSessionStore = {
   set(
     sessionId: string,
-    session: { userId?: string; cookie?: { expires?: Date | string | null } },
+    session: any,
     callback: (error?: Error | null) => void
   ) {
     if (!session.userId) {
@@ -40,7 +40,7 @@ export const prismaSessionStore = {
 
   get(
     sessionId: string,
-    callback: (error: Error | null, session?: { userId: string; cookie: { expires: Date } } | null) => void
+    callback: (error: Error | null, session?: any) => void
   ) {
     prisma.session.findUnique({
       where: { sessionToken: sessionId },
