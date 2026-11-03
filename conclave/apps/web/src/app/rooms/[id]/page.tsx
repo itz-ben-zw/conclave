@@ -99,12 +99,13 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold">Room</h1>
-          <p className="text-gray-500 text-sm">{roomId}</p>
+          <p className="text-gray-500 text-sm">{roomId} · {status?.status ?? "loading"}</p>
         </div>
         <div className="flex gap-2">
           <button
+            disabled={roomAgents.length === 0}
             onClick={async () => { await startRoom(roomId); loadStatus(); }}
-            className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm"
+            className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm disabled:opacity-40"
           >
             Start
           </button>
