@@ -24,14 +24,19 @@ export function registerAutonomousRoutes(app: FastifyInstance) {
       });
     } else if (roomRun.status === 'running') {
       return reply.code(409).send({ error: 'Already running' });
+    } else if (roomRun.status === 'paused') {
+      return reply.code(409).send({ error: 'Room is paused. Use resume instead.' });
     } else {
       roomRun = await prisma.roomRun.update({
         where: { roomId },
         data: {
           status: 'running',
+          currentTurn: 0,
+          totalTurns: 0,
+          lastAgentId: null,
           pausedAt: null,
           completedAt: null,
-          startedAt: roomRun.startedAt ?? new Date(),
+          startedAt: new Date(),
         },
       });
     }
@@ -58,7 +63,9 @@ export function registerAutonomousRoutes(app: FastifyInstance) {
     if (!room) return reply.code(404).send({ error: 'Room not found' });
 
     const roomRun = await prisma.roomRun.findUnique({ where: { roomId } });
-    if (!roomRun) return reply.code(409).send({ error: 'Room has not been started' });
+    if (!roomRun || roomRun.status !== 'running') {
+      return reply.code(409).send({ error: 'Room is not currently running' });
+    }
 
     await prisma.$transaction([
       prisma.roomRun.update({
@@ -86,12 +93,18 @@ export function registerAutonomousRoutes(app: FastifyInstance) {
     if (!room) return reply.code(404).send({ error: 'Room not found' });
 
     const roomRun = await prisma.roomRun.findUnique({ where: { roomId } });
-    if (!roomRun) return reply.code(409).send({ error: 'Room has not been started' });
+    if (!roomRun || roomRun.status !== 'paused') {
+      return reply.code(409).send({ error: 'Room is not paused' });
+    }
+    const pausedDuration = roomRun.pausedAt ? Date.now() - roomRun.pausedAt.getTime() : 0;
+    const adjustedStartedAt = roomRun.startedAt
+      ? new Date(roomRun.startedAt.getTime() + pausedDuration)
+      : new Date();
 
     await prisma.$transaction([
       prisma.roomRun.update({
         where: { roomId },
-        data: { status: 'running', pausedAt: null },
+        data: { status: 'running', pausedAt: null, startedAt: adjustedStartedAt },
       }),
       prisma.room.update({
         where: { id: roomId },
