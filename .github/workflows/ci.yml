@@ -10,6 +10,7 @@ on:
       - main
       - master
       - fix/phase-2-foundation
+      - fix/conclave-mainline
   pull_request:
     branches:
       - main
