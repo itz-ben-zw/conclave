@@ -315,14 +315,22 @@ describe('runOrchestrationCycle', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
-  it('returns without a provider call when no enabled agents exist', async () => {
-    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+  it('fails the run when no enabled agents remain instead of leaving it running forever', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
     mockPrisma.roomMembers.forEach((member: any) => { member.enabled = false; });
 
     const result = await runOrchestrationCycle(roomRunId);
 
     expect(result).toEqual({ spoke: false, reason: 'no agents' });
     expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockPrisma.getRoomRun(roomRunId).status).toBe('failed');
+    expect(mockPrisma.rooms.get(roomId).status).toBe('failed');
+    expect(mockPrisma.rooms.get(roomId).autonomousEnabled).toBe(false);
+    expect(mockPrisma.roomEvents).toContainEqual(expect.objectContaining({
+      roomId,
+      eventType: 'autonomous_failed',
+      payload: { reason: 'no enabled agents' },
+    }));
   });
 
   it('does not repeat a turn already marked completed', async () => {
