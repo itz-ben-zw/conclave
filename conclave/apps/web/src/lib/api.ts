@@ -12,7 +12,14 @@ export async function apiRequest(path: string, init?: RequestInit) {
 
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(text || `API error ${res.status}`);
+    let message = text || `API error ${res.status}`;
+    try {
+      const payload = JSON.parse(text);
+      if (typeof payload.error === 'string') message = payload.error;
+    } catch {
+      // Keep the raw response text when it is not JSON.
+    }
+    throw new Error(message);
   }
 
   return res.json();
@@ -81,4 +88,26 @@ export function sseEventStream(roomId: string, onEvent: (data: any) => void) {
   };
 
   return es;
+}
+
+export async function getSession() {
+  return apiRequest('/auth/session');
+}
+
+export async function signIn(email: string, password: string) {
+  return apiRequest('/auth/sign-in', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function registerAccount(email: string, password: string, name?: string) {
+  return apiRequest('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ email, password, name }),
+  });
+}
+
+export async function signOut() {
+  return apiRequest('/auth/sign-out', { method: 'POST' });
 }
