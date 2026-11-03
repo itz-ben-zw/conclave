@@ -78,6 +78,9 @@ const AUTH_ATTEMPT_LIMIT = 10;
 // with multiple API replicas should replace this with a shared Redis limiter.
 function consumeAuthAttempt(key: string): number {
   const now = Date.now();
+  for (const [bucketKey, bucket] of authAttemptBuckets) {
+    if (bucket.resetAt <= now) authAttemptBuckets.delete(bucketKey);
+  }
   const current = authAttemptBuckets.get(key);
 
   if (!current || current.resetAt <= now) {
@@ -119,6 +122,7 @@ export function registerAuthRoutes(app: FastifyInstance) {
 
         await regenerateSession(req.session);
         req.session.userId = user.id;
+        authAttemptBuckets.delete('register:' + req.ip);
 
         return reply.code(201).send({ user });
       } catch (error) {
@@ -156,6 +160,7 @@ export function registerAuthRoutes(app: FastifyInstance) {
 
       await regenerateSession(req.session);
       req.session.userId = user.id;
+      authAttemptBuckets.delete('sign-in:' + req.ip);
 
       return {
         user: {
