@@ -16,13 +16,21 @@ Scope: Conclave is the first adopter. The conventions and skills are intentional
 | File | Purpose |
 |---|---|
 | `AGENTS.md` | Project-wide coding, security and delivery rules |
+| `CLAUDE.md` | Claude Code imports and project skill discovery |
 | `DESIGN.md` | Conclave-specific visual and interaction contract |
 | `.agents/skills/frontend-design/SKILL.md` | UI implementation workflow |
 | `.agents/skills/design-review/SKILL.md` | UX/accessibility/responsive audit workflow |
 | `.agents/skills/playwright-cli/SKILL.md` | Browser testing workflow |
 | `.agents/skills/image-to-code/SKILL.md` | Screenshot/reference implementation workflow |
+| `scripts/sync-agent-skills.mjs` | Copies canonical skills into Claude Code's project skill directory |
 
-Codex-compatible skills live under `.agents/skills/`. To expose the same project skills to Claude Code, copy the skill directories into `.claude/skills/` (or use the team's approved skill installer). Keep the copies in sync with the canonical `.agents/skills/` versions.
+Codex-compatible canonical skills live under `.agents/skills/`. Claude Code project instructions are in `CLAUDE.md`, which imports `AGENTS.md` and `DESIGN.md`. Run the following from the inner `conclave/` workspace to expose the canonical skills in Claude Code:
+
+```bash
+node scripts/sync-agent-skills.mjs
+```
+
+Treat `.agents/skills/` as the source of truth; do not edit generated copies under `.claude/skills/` directly.
 
 ## External resources and adoption decisions
 
@@ -95,7 +103,7 @@ Codex-compatible skills live under `.agents/skills/`. To expose the same project
 
 ## Installation notes
 
-This commit adds portable project instructions and skill files. It does **not** install global CLI tools, modify a developer's home directory, install Codex/Claude plugins, provision browsers, change dependencies, run the app, or alter CI. Those actions require a developer environment and should be performed by each contributor or in a separately reviewed setup change.
+This change adds portable project instructions and skill files. It does **not** install global CLI tools, modify a developer's home directory, install Codex/Claude plugins, provision browsers, change dependencies, run the app, or alter CI. Those actions require a developer environment and should be performed by each contributor or in a separately reviewed setup change.
 
 Playwright CLI documented setup:
 ```bash
