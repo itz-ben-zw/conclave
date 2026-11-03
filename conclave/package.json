@@ -9,7 +9,7 @@
     "db:generate": "pnpm --filter @conclave/db exec prisma generate",
     "db:push": "node scripts/run-workspace.mjs db:push",
     "db:studio": "pnpm --filter @conclave/db exec prisma studio",
-    "lint": "turbo run lint",
+    "lint": "pnpm --filter @conclave/shared lint && pnpm --filter @conclave/api lint && pnpm --filter @conclave/worker lint && pnpm --filter @conclave/web lint",
     "test": "node scripts/run-workspace.mjs test"
   },
   "devDependencies": {
