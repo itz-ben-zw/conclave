@@ -152,8 +152,11 @@ model AgentRun {
   status        String   @default("idle")
   usage         Json?
   idempotencyKey String?
-  startedAt     DateTime?
-  completedAt   DateTime?
+  attemptCount   Int      @default(0)
+  nextAttemptAt  DateTime?
+  lastError      String?
+  startedAt      DateTime?
+  completedAt    DateTime?
 
   agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
   room  Room  @relation(fields: [roomId], references: [id], onDelete: Cascade)
@@ -161,6 +164,7 @@ model AgentRun {
   @@index([agentId])
   @@index([roomId])
   @@index([status])
+  @@index([nextAttemptAt])
   @@unique([idempotencyKey])
 }
 
