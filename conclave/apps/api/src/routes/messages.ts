@@ -14,11 +14,12 @@ export function registerMessageRoutes(app: FastifyInstance) {
     });
     if (!room) return reply.code(404).send({ error: 'Room not found' });
 
-    return prisma.message.findMany({
+    const messages = await prisma.message.findMany({
       where: { roomId },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: 'desc' },
       take: 200,
     });
+    return messages.reverse();
   });
 
   app.post(
