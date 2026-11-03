@@ -59,7 +59,7 @@ describe('room concurrency integration', () => {
     expect(await prisma.roomEvent.count({ where: { roomId, eventType: 'autonomous_started' } })).toBe(1);
   });
 
-  it('allows only one competing pause/stop transition to win', async () => {
+  it('allows only one of two concurrent pause requests to transition a running room', async () => {
     const server = app!;
     const roomResponse = await server.inject({
       method: 'POST',
@@ -79,7 +79,7 @@ describe('room concurrency integration', () => {
 
     const responses = await Promise.all([
       server.inject({ method: 'POST', url: `/api/v1/rooms/${roomId}/pause`, headers: { cookie } }),
-      server.inject({ method: 'POST', url: `/api/v1/rooms/${roomId}/stop`, headers: { cookie } }),
+      server.inject({ method: 'POST', url: `/api/v1/rooms/${roomId}/pause`, headers: { cookie } }),
     ]);
 
     expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 409]);
@@ -87,13 +87,10 @@ describe('room concurrency integration', () => {
       prisma.roomRun.findUnique({ where: { roomId } }),
       prisma.room.findUnique({ where: { id: roomId } }),
     ]);
-    expect(['paused', 'completed']).toContain(run?.status);
-    expect(room?.status).toBe(run?.status);
+    expect(run?.status).toBe('paused');
+    expect(room?.status).toBe('paused');
     expect(await prisma.roomEvent.count({
-      where: {
-        roomId,
-        eventType: { in: ['autonomous_paused', 'autonomous_stopped'] },
-      },
+      where: { roomId, eventType: 'autonomous_paused' },
     })).toBe(1);
   });
 

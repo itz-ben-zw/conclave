@@ -155,6 +155,10 @@ model AgentRun {
   attemptCount   Int      @default(0)
   nextAttemptAt  DateTime?
   lastError      String?
+  providerResponse Json?
+  providerResponseReceivedAt DateTime?
+  providerResponseRunSequence Int?
+  providerResponseStartedAt DateTime?
   startedAt      DateTime?
   completedAt    DateTime?
 
