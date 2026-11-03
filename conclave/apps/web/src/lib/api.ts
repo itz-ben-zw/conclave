@@ -145,3 +145,24 @@ export async function removeAgentFromRoom(roomId: string, agentId: string) {
     method: 'DELETE',
   });
 }
+
+export async function getUserMemories() {
+  return apiRequest('/users/me/memories');
+}
+
+export async function createUserMemory(data: {
+  content: string;
+  visibility: 'private' | 'agents' | 'all';
+  confidence?: number;
+  source?: string;
+  expiresAt?: string;
+}) {
+  return apiRequest('/users/me/memories', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteUserMemory(memoryId: string) {
+  return apiRequest(`/users/me/memories/${memoryId}`, { method: 'DELETE' });
+}
