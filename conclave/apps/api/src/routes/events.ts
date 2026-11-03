@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '../lib/db';
+import { buildRoomEventCursorFilter } from './events.cursor';
 
 export function registerEventRoutes(app: FastifyInstance) {
   app.get('/rooms/:id/events', async (req, reply) => {
@@ -18,13 +19,17 @@ export function registerEventRoutes(app: FastifyInstance) {
     const lastEvent = lastEventId
       ? await prisma.roomEvent.findFirst({
           where: { id: lastEventId, roomId },
-          select: { createdAt: true },
+          select: { id: true, createdAt: true },
         })
       : null;
 
-    let cursorTime = lastEvent?.createdAt ?? new Date();
-    const sentIds = new Set<string>();
-    if (lastEventId) sentIds.add(lastEventId);
+    if (lastEventId && !lastEvent) {
+      return reply.code(400).send({ error: 'Invalid event cursor for this room' });
+    }
+
+    // The first connection starts "now". The client refreshes its initial snapshot
+    // after the stream opens, closing the gap between its first fetch and subscription.
+    let cursor = lastEvent ?? { id: '', createdAt: new Date() };
 
     reply.hijack();
     const response = reply.raw;
@@ -34,59 +39,70 @@ export function registerEventRoutes(app: FastifyInstance) {
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
     });
-    response.write(': connected\n\n');
+    response.write('retry: 3000\n: connected\n\n');
 
     let closed = false;
     let polling = false;
+    let backpressured = response.writableNeedDrain;
 
     const poll = async () => {
-      if (closed || polling) return;
+      if (closed || polling || backpressured || response.destroyed) return;
       polling = true;
 
       try {
-        const queryStartedAt = new Date();
         const events = await prisma.roomEvent.findMany({
-          where: {
-            roomId,
-            createdAt: { gte: new Date(cursorTime.getTime() - 1_000) },
-          },
+          where: buildRoomEventCursorFilter(roomId, cursor),
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           take: 500,
         });
 
         for (const event of events) {
-          if (sentIds.has(event.id)) continue;
-          response.write(`id: ${event.id}\n`);
-          response.write(`data: ${JSON.stringify(event)}\n\n`);
-          sentIds.add(event.id);
-        }
+          if (closed || response.destroyed) break;
 
-        cursorTime = queryStartedAt;
-        if (sentIds.size > 2_000) {
-          const keep = Array.from(sentIds).slice(-1_000);
-          sentIds.clear();
-          for (const id of keep) sentIds.add(id);
+          // A successful write(false) still queues this frame in Node's writable
+          // buffer. Advance only to that accepted frame, then wait for drain.
+          const writable = response.write(
+            `id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`
+          );
+          cursor = { id: event.id, createdAt: event.createdAt };
+
+          if (!writable) {
+            backpressured = true;
+            break;
+          }
         }
       } catch (error) {
         app.log.error({ error, roomId }, 'SSE event polling failed');
-        if (!response.destroyed) response.write(': temporary event polling error\n\n');
+        if (!response.destroyed && !response.writableNeedDrain) {
+          response.write(': temporary event polling error\n\n');
+        }
       } finally {
         polling = false;
       }
     };
 
     const heartbeat = setInterval(() => {
-      if (!closed && !response.destroyed) response.write(': heartbeat\n\n');
+      if (!closed && !response.destroyed && !response.writableNeedDrain) {
+        const writable = response.write(': heartbeat\n\n');
+        if (!writable) backpressured = true;
+      }
     }, 15_000);
     const pollTimer = setInterval(() => void poll(), 1_000);
 
+    const handleDrain = () => {
+      backpressured = false;
+      void poll();
+    };
     const cleanup = () => {
       if (closed) return;
       closed = true;
       clearInterval(heartbeat);
       clearInterval(pollTimer);
+      response.off('drain', handleDrain);
+      req.raw.socket.off('close', cleanup);
     };
 
+    response.on('drain', handleDrain);
     response.on('close', cleanup);
     req.raw.socket.on('close', cleanup);
 
