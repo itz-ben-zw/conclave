@@ -2,7 +2,6 @@ import type { FastifyInstance } from 'fastify';
 import { scrypt, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { prisma } from '../lib/db';
-import { prismaSessionStore } from '../lib/session-store';
 
 const credentialsSchema = z.object({
   email: z.string().trim().email().max(254),
@@ -39,26 +38,13 @@ async function verifyPassword(password: string, storedHash: string): Promise<boo
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-async function regenerateSession(session: any): Promise<void> {
-  const previousSessionId = session.sessionId;
-
-  await new Promise<void>((resolve, reject) => {
+function regenerateSession(session: any): Promise<void> {
+  return new Promise((resolve, reject) => {
     session.regenerate((error?: Error) => {
       if (error) reject(error);
       else resolve();
     });
   });
-
-  // Some session-store implementations do not remove the old record during
-  // regeneration. Explicitly revoke it so a previous cookie cannot stay valid.
-  if (previousSessionId) {
-    await new Promise<void>((resolve, reject) => {
-      prismaSessionStore.destroy(previousSessionId, (error?: Error | null) => {
-        if (error) reject(error);
-        else resolve();
-      });
-    });
-  }
 }
 
 function destroySession(session: any): Promise<void> {
