@@ -175,14 +175,19 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
         if (agentRuns.some((run) => run.idempotencyKey === data.idempotencyKey)) {
           throw new Error('Duplicate idempotency key');
         }
-        const run = { id: nextId('agent_run'), ...data };
+        const run = { id: nextId('agent_run'), attemptCount: 0, nextAttemptAt: null, lastError: null, ...data };
         agentRuns.push(run);
         return run;
       },
       async update({ where, data }: any) {
         const run = agentRuns.find((item) => item.id === where.id);
         if (!run) throw new Error(`AgentRun not found for primary key ${where.id}`);
-        Object.assign(run, data);
+        const updateData = { ...data };
+        if (updateData.attemptCount && typeof updateData.attemptCount.increment === 'number') {
+          run.attemptCount = (run.attemptCount ?? 0) + updateData.attemptCount.increment;
+          delete updateData.attemptCount;
+        }
+        Object.assign(run, updateData);
         return run;
       },
     },
