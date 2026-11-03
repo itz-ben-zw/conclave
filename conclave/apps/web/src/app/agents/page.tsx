@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { createAgent, getAgents } from '@/lib/api';
+import { createAgent, getAgents, getAgentMemories, createAgentMemory, deleteAgentMemory } from '@/lib/api';
 
 type Agent = {
   id: string;
@@ -22,6 +22,10 @@ export default function AgentsPage() {
   const [systemPrompt, setSystemPrompt] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
+  const [expandedAgentId, setExpandedAgentId] = React.useState<string | null>(null);
+  const [agentMemories, setAgentMemories] = React.useState<any[]>([]);
+  const [memoryDraft, setMemoryDraft] = React.useState('');
+  const [memoryError, setMemoryError] = React.useState('');
 
   React.useEffect(() => {
     getAgents()
@@ -57,6 +61,47 @@ export default function AgentsPage() {
       setError(value instanceof Error ? value.message : 'Could not create agent');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function toggleAgentMemories(agentId: string) {
+    if (expandedAgentId === agentId) {
+      setExpandedAgentId(null);
+      return;
+    }
+    setExpandedAgentId(agentId);
+    setMemoryError('');
+    setMemoryDraft('');
+    try {
+      setAgentMemories(await getAgentMemories(agentId));
+    } catch (value) {
+      setMemoryError(value instanceof Error ? value.message : 'Could not load agent memory');
+    }
+  }
+
+  async function handleCreateAgentMemory(agentId: string, event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!memoryDraft.trim()) return;
+    setMemoryError('');
+    try {
+      const memory = await createAgentMemory(agentId, {
+        content: memoryDraft.trim(),
+        source: 'manual',
+        confidence: 0.8,
+      });
+      setAgentMemories((current) => [memory, ...current]);
+      setMemoryDraft('');
+    } catch (value) {
+      setMemoryError(value instanceof Error ? value.message : 'Could not save agent memory');
+    }
+  }
+
+  async function handleDeleteAgentMemory(agentId: string, memoryId: string) {
+    try {
+      await deleteAgentMemory(agentId, memoryId);
+      setAgentMemories((current) => current.filter((memory) => memory.id !== memoryId));
+    } catch (value) {
+      setMemoryError(value instanceof Error ? value.message : 'Could not delete agent memory');
     }
   }
 
@@ -115,6 +160,28 @@ export default function AgentsPage() {
                 <div className="font-semibold">{agent.name}</div>
                 <div className="mt-1 text-sm text-gray-500">{agent.provider} · {agent.model}</div>
                 {agent.systemPrompt && <p className="mt-3 line-clamp-3 text-sm text-gray-600">{agent.systemPrompt}</p>}
+                <button type="button" onClick={() => void toggleAgentMemories(agent.id)} className="mt-3 text-sm font-medium text-blue-600 hover:underline">
+                  {expandedAgentId === agent.id ? 'Hide private memory' : 'Manage private memory'}
+                </button>
+                {expandedAgentId === agent.id && (
+                  <div className="mt-3 space-y-3 border-t pt-3">
+                    {agentMemories.map((memory) => (
+                      <div key={memory.id} className="rounded-lg bg-gray-50 p-3">
+                        <p className="whitespace-pre-wrap text-sm">{memory.content}</p>
+                        <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
+                          <span>{memory.source} · confidence {Number(memory.confidence).toFixed(2)}</span>
+                          <button type="button" onClick={() => void handleDeleteAgentMemory(agent.id, memory.id)} className="font-medium text-red-600 hover:underline">Delete</button>
+                        </div>
+                      </div>
+                    ))}
+                    {agentMemories.length === 0 && <p className="text-sm text-gray-500">No private memories saved.</p>}
+                    <form onSubmit={(event) => void handleCreateAgentMemory(agent.id, event)} className="space-y-2">
+                      <textarea value={memoryDraft} onChange={(event) => setMemoryDraft(event.target.value)} maxLength={5000} rows={2} className="w-full rounded-lg border px-3 py-2 text-sm" placeholder="Add something this agent should remember..." />
+                      <button disabled={!memoryDraft.trim()} className="rounded-lg bg-gray-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Save private memory</button>
+                    </form>
+                    {memoryError && <p role="alert" className="text-sm text-red-600">{memoryError}</p>}
+                  </div>
+                )}
               </article>
             ))}
           </div>
