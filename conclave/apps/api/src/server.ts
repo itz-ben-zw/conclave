@@ -1,7 +1,10 @@
 import fastify from 'fastify';
 import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
+import session from '@fastify/session';
+import { validatorCompiler, serializerCompiler } from 'fastify-type-provider-zod';
 import { env } from './lib/env';
+import { prismaSessionStore } from './lib/session-store';
 import { registerRoutes } from './routes';
 
 export function buildApp() {
@@ -9,6 +12,9 @@ export function buildApp() {
     logger: true,
     requestTimeout: 30_000,
   });
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
 
   app.register(cors, {
     origin: env.FRONTEND_URL,
@@ -19,25 +25,46 @@ export function buildApp() {
     secret: env.SESSION_SECRET,
   });
 
-  // Health check
+  app.register(session, {
+    secret: env.SESSION_SECRET,
+    store: prismaSessionStore,
+    saveUninitialized: false,
+    rolling: true,
+    cookie: {
+      path: '/',
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    },
+  });
+
   app.get('/health', async () => {
     return { status: 'ok', service: 'conclave-api' };
   });
 
-  registerRoutes(app);
+  app.register(async (api) => {
+    registerRoutes(api);
+  }, { prefix: '/api/v1' });
 
   return app;
 }
 
-const app = buildApp();
+async function start() {
+  const app = buildApp();
+  const port = Number(env.PORT) || 3001;
+  const host = '0.0.0.0';
 
-const port = Number(env.PORT) || 3001;
-const host = '0.0.0.0';
-
-app.listen({ port, host }, (err, address) => {
-  if (err) {
+  try {
+    const address = await app.listen({ port, host });
+    app.log.info(`Conclave API listening at ${address}`);
+  } catch (err) {
     app.log.error(err);
-    process.exit(1);
+    await app.close();
+    process.exitCode = 1;
   }
-  app.log.info(`Conclave API listening at ${address}`);
-});
+}
+
+if (require.main === module) {
+  void start();
+}
