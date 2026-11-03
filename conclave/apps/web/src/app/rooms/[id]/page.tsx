@@ -236,7 +236,7 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
             }`}
           >
             <div className="text-xs font-semibold mb-1 opacity-70">
-              {m.senderType === 'human' ? 'You' : m.senderType === 'agent' ? 'Agent' : 'System'}
+              {m.senderType === 'human' ? 'You' : m.senderType === 'agent' ? (roomAgents.find((agent) => agent.id === m.senderId)?.name || 'Agent') : 'System'}
             </div>
             <div>{m.content}</div>
           </div>
