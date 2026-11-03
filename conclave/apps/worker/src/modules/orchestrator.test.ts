@@ -440,4 +440,23 @@ describe('runOrchestrationCycle', () => {
     expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
     expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('running');
   });
+
+  it('does not call a provider if the lease is lost while preparing context', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    const roomRun = mockPrisma.getRoomRun(roomRunId);
+    roomRun.lockOwner = 'worker-owner';
+    roomRun.lockExpiresAt = new Date(Date.now() + 20_000);
+
+    mockPrisma.roomMemory.findMany = async () => {
+      roomRun.lockOwner = 'worker-other';
+      return [];
+    };
+
+    await expect(runOrchestrationCycle(roomRunId, 'worker-owner'))
+      .rejects.toThrow('Worker lease was lost');
+
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockPrisma.getRoomMessages(roomId)).toHaveLength(0);
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('running');
+  });
 });
