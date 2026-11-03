@@ -37,18 +37,23 @@ export async function runOrchestrationCycle(
 
   const assertLease = async (tx: TransactionClient) => {
     if (!workerId) return;
-    const current = await tx.roomRun.findUnique({ where: { id: roomRunId } });
-    if (
-      !current ||
-      current.status !== 'running' ||
-      current.lockOwner !== workerId ||
-      !current.lockExpiresAt ||
-      current.lockExpiresAt.getTime() <= Date.now()
-    ) {
-      throw new Error('Worker lease was lost before the turn could be committed');
-    }
-    if (current.currentTurn !== roomRun.currentTurn) {
-      throw new Error('Room turn changed while this worker was processing');
+
+    // Conditional UPDATE both validates the lease and takes a row lock that is
+    // held until this transaction commits. A plain SELECT would leave a race
+    // where the lease expires and another worker acquires it after the check.
+    const lease = await tx.roomRun.updateMany({
+      where: {
+        id: roomRunId,
+        status: 'running',
+        lockOwner: workerId,
+        lockExpiresAt: { gt: new Date() },
+        currentTurn: roomRun.currentTurn,
+      },
+      data: { heartbeatAt: new Date() },
+    });
+
+    if (lease.count !== 1) {
+      throw new Error('Worker lease was lost or room turn changed before commit');
     }
   };
 
