@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { prisma } from '../lib/db';
 import {
   AnthropicProvider,
@@ -264,6 +265,16 @@ export async function runOrchestrationCycle(
     ? `You are ${agent.name}, an independent AI participant in a shared group conversation. ${agent.systemPrompt}`
     : `You are ${agent.name}, an independent AI participant in a shared group conversation.`;
   const systemPrompt = [baseSystemPrompt, memoryContext].filter(Boolean).join('\n\n');
+  // The logical turn key stays stable in the database. The provider request key
+  // also fingerprints its prompt so a changed context after pause/resume cannot
+  // reuse an idempotency key with a different request body.
+  const providerIdempotencyKey = createHash('sha256')
+    .update(idempotencyKey)
+    .update('\0')
+    .update(systemPrompt)
+    .update('\0')
+    .update(context)
+    .digest('hex');
 
   // Do not spend provider tokens if this worker lost its lease while building
   // the prompt. This check is outside the provider-error handler so a stale
@@ -288,7 +299,7 @@ export async function runOrchestrationCycle(
       ],
       maxTokens: room.maxResponseTokens,
       temperature: 0.7,
-      idempotencyKey,
+      idempotencyKey: providerIdempotencyKey,
     });
     providerResponseReceived = true;
 
