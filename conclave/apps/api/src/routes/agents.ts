@@ -1,5 +1,4 @@
 import type { FastifyInstance } from 'fastify';
-import { z } from 'zod';
 import {
   AnthropicProvider,
   CreateAgentSchema,
@@ -57,11 +56,12 @@ export function registerAgentRoutes(app: FastifyInstance) {
 
     const { id } = req.params as { id: string };
     const data = UpdateAgentSchema.parse(req.body);
-    const agent = await prisma.agent.update({
+    const updated = await prisma.agent.updateMany({
       where: { id, ownerId: userId },
       data,
     });
-    return agent;
+    if (updated.count === 0) return reply.code(404).send({ error: 'Agent not found' });
+    return prisma.agent.findUnique({ where: { id } });
   });
 
   app.delete('/agents/:id', async (req, reply) => {
@@ -69,7 +69,8 @@ export function registerAgentRoutes(app: FastifyInstance) {
     if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
 
     const { id } = req.params as { id: string };
-    await prisma.agent.delete({ where: { id, ownerId: userId } });
+    const deleted = await prisma.agent.deleteMany({ where: { id, ownerId: userId } });
+    if (deleted.count === 0) return reply.code(404).send({ error: 'Agent not found' });
     return { ok: true };
   });
 
