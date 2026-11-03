@@ -8,10 +8,19 @@ import { prismaSessionStore } from './lib/session-store';
 import { InMemoryRateLimiter } from './lib/rate-limit';
 import { registerRoutes } from './routes';
 
-export function buildApp() {
-  const rateLimiter = new InMemoryRateLimiter(120, 60_000);
+export interface BuildAppOptions {
+  rateLimitMax?: number;
+  rateLimitWindowMs?: number;
+  logger?: boolean;
+}
+
+export function buildApp(options: BuildAppOptions = {}) {
+  const rateLimiter = new InMemoryRateLimiter(
+    options.rateLimitMax ?? 120,
+    options.rateLimitWindowMs ?? 60_000
+  );
   const app = fastify({
-    logger: true,
+    logger: options.logger ?? true,
     trustProxy: env.TRUST_PROXY === 'true',
     requestTimeout: 30_000,
   });
