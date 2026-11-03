@@ -25,6 +25,7 @@ describe('GeminiProvider', () => {
       provider: 'gemini',
       model: 'gemini-2.5-flash',
       systemPrompt: 'Be concise',
+      idempotencyKey: 'test-turn-1',
       messages: [{ role: 'user', content: 'Hello' }],
     });
 
@@ -55,6 +56,8 @@ describe('GeminiProvider', () => {
     await expect(provider.generate({
       provider: 'gemini',
       model: 'gemini-2.5-flash',
+      systemPrompt: null,
+      idempotencyKey: 'test-turn-2',
       messages: [{ role: 'user', content: 'Hello' }],
     })).rejects.toThrow('Invalid API key');
   });
