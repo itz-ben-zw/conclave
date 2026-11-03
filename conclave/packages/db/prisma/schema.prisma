@@ -177,15 +177,19 @@ model AgentMemory {
 }
 
 model UserMemory {
-  id        String   @id @default(uuid())
-  userId    String
-  content   String
-  visibility String  @default("agents")
-  createdAt DateTime @default(now())
+  id         String   @id @default(uuid())
+  userId     String
+  content    String
+  confidence Float    @default(0.8)
+  source     String   @default("manual")
+  visibility String   @default("agents")
+  expiresAt  DateTime?
+  createdAt  DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
 }
 
 model RoomMemory {
