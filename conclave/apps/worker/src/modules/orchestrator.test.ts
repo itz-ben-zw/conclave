@@ -431,6 +431,7 @@ describe('runOrchestrationCycle', () => {
     expect(mockPrisma.getRoomMessages(roomId)).toHaveLength(1);
     expect(mockPrisma.getRoomMessages(roomId)[0].content).toBe('Durably journaled response');
     expect(agentRun.providerResponseReceivedAt).toBeNull();
+    expect(agentRun.providerResponse).toEqual({});
   });
 
   it('reconciles a persisted message without calling the provider again', async () => {
