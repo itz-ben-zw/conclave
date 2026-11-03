@@ -186,3 +186,23 @@ export async function createRoomMemory(roomId: string, data: {
 export async function deleteRoomMemory(roomId: string, memoryId: string) {
   return apiRequest(`/rooms/${roomId}/memories/${memoryId}`, { method: 'DELETE' });
 }
+
+export async function getAgentMemories(agentId: string) {
+  return apiRequest(`/agents/${agentId}/memories`);
+}
+
+export async function createAgentMemory(agentId: string, data: {
+  content: string;
+  confidence?: number;
+  source?: string;
+  expiresAt?: string;
+}) {
+  return apiRequest(`/agents/${agentId}/memories`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteAgentMemory(agentId: string, memoryId: string) {
+  return apiRequest(`/agents/${agentId}/memories/${memoryId}`, { method: 'DELETE' });
+}
