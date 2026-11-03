@@ -1,7 +1,10 @@
 import { prisma } from '../lib/db';
-import { OpenAIProvider } from '@conclave/shared';
-
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+import {
+  AnthropicProvider,
+  GeminiProvider,
+  OpenAIProvider,
+  type ProviderName,
+} from '@conclave/shared';
 
 export interface OrchestrationResult {
   spoke: boolean;
@@ -123,21 +126,29 @@ export async function runOrchestrationCycle(
   }
 
   try {
-    if (!OPENAI_API_KEY) {
-      throw new Error('OPENAI_API_KEY is not configured');
+    const providerName = agent.provider as ProviderName;
+    const providerKeys: Record<ProviderName, string | undefined> = {
+      openai: process.env.OPENAI_API_KEY,
+      gemini: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+      anthropic: process.env.ANTHROPIC_API_KEY,
+    };
+    const apiKey = providerKeys[providerName];
+    if (!apiKey) {
+      throw new Error(providerName + ' API key is not configured');
     }
 
-    const provider = new OpenAIProvider({
-      provider: 'openai',
-      apiKey: OPENAI_API_KEY,
-    });
+    const provider = providerName === 'openai'
+      ? new OpenAIProvider({ provider: 'openai', apiKey })
+      : providerName === 'gemini'
+        ? new GeminiProvider({ provider: 'gemini', apiKey })
+        : new AnthropicProvider({ provider: 'anthropic', apiKey });
 
     const systemPrompt = agent.systemPrompt
       ? `You are ${agent.name}, an independent AI participant in a shared group conversation. ${agent.systemPrompt}`
       : `You are ${agent.name}, an independent AI participant in a shared group conversation.`;
 
     const response = await provider.generate({
-      provider: 'openai',
+      provider: providerName,
       model: agent.model,
       systemPrompt,
       messages: [
