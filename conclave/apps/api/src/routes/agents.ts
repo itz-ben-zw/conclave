@@ -1,6 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { CreateAgentSchema, UpdateAgentSchema } from '@conclave/shared';
+import {
+  AnthropicProvider,
+  CreateAgentSchema,
+  GeminiProvider,
+  OpenAIProvider,
+  ProviderNameSchema,
+  UpdateAgentSchema,
+  type ProviderName,
+} from '@conclave/shared';
 import { prisma } from '../lib/db';
 
 export function registerAgentRoutes(app: FastifyInstance) {
@@ -75,6 +83,30 @@ export function registerAgentRoutes(app: FastifyInstance) {
     });
     if (!agent) return reply.code(404).send({ error: 'Agent not found' });
 
-    return { provider: agent.provider, model: agent.model, ok: true };
+    const parsedProvider = ProviderNameSchema.safeParse(agent.provider);
+    if (!parsedProvider.success) {
+      return reply.code(400).send({ error: 'Unsupported provider configuration' });
+    }
+
+    const providerName: ProviderName = parsedProvider.data;
+    const apiKeys: Record<ProviderName, string | undefined> = {
+      openai: process.env.OPENAI_API_KEY,
+      gemini: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+      anthropic: process.env.ANTHROPIC_API_KEY,
+    };
+    const apiKey = apiKeys[providerName];
+    if (!apiKey) {
+      return reply.code(503).send({ error: providerName + ' API key is not configured' });
+    }
+
+    const config = { provider: providerName, apiKey };
+    const provider = providerName === 'openai'
+      ? new OpenAIProvider(config)
+      : providerName === 'gemini'
+        ? new GeminiProvider(config)
+        : new AnthropicProvider(config);
+
+    const ok = await provider.validateConfiguration(config);
+    return { provider: providerName, model: agent.model, ok };
   });
 }
