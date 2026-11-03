@@ -18,11 +18,12 @@ export function buildApp() {
   app.setSerializerCompiler(serializerCompiler);
 
   app.setErrorHandler((error, request, reply) => {
-    if (error.name === 'ZodError' || 'validation' in error) {
-      return reply.code(400).send({ error: 'Invalid request', details: error.message });
+    const err = error as Error & { validation?: unknown };
+    if (err.name === 'ZodError' || err.validation) {
+      return reply.code(400).send({ error: 'Invalid request', details: err.message });
     }
 
-    app.log.error({ err: error, requestId: request.id }, 'Unhandled API error');
+    app.log.error({ err, requestId: request.id }, 'Unhandled API error');
     return reply.code(500).send({ error: 'Internal server error' });
   });
 
