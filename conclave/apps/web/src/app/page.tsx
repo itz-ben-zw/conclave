@@ -2,6 +2,7 @@
 
 import { getRooms, createRoom } from '@/lib/api';
 import React from 'react';
+import { useRouter } from 'next/navigation';
 
 export default function Home() {
   const [rooms, setRooms] = React.useState<any[]>([]);
@@ -17,6 +18,10 @@ export default function Home() {
       const data = await getRooms();
       setRooms(data);
     } catch (err) {
+      if (err instanceof Error && err.message === 'Not authenticated') {
+        router.replace('/login');
+        return;
+      }
       console.error(err);
     }
   }
