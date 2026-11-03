@@ -17,7 +17,7 @@ process.on('SIGINT', () => {
 
 async function acquireLock(roomRunId: string): Promise<boolean> {
   const now = new Date();
-  const expiry = new Date(Date.now() + LOCK_TTL_MS);
+  const expiry = new Date(now.getTime() + LOCK_TTL_MS);
   const result = await prisma.roomRun.updateMany({
     where: {
       id: roomRunId,
@@ -33,23 +33,23 @@ async function acquireLock(roomRunId: string): Promise<boolean> {
       heartbeatAt: now,
     },
   });
-  return result.count > 0;
+  return result.count === 1;
 }
 
 async function renewLock(roomRunId: string): Promise<boolean> {
   const now = new Date();
-  const expiry = new Date(Date.now() + LOCK_TTL_MS);
   const result = await prisma.roomRun.updateMany({
     where: {
       id: roomRunId,
+      status: 'running',
       lockOwner: WORKER_ID,
     },
     data: {
-      lockExpiresAt: expiry,
+      lockExpiresAt: new Date(now.getTime() + LOCK_TTL_MS),
       heartbeatAt: now,
     },
   });
-  return result.count > 0;
+  return result.count === 1;
 }
 
 async function releaseLock(roomRunId: string): Promise<void> {
@@ -66,16 +66,41 @@ async function releaseLock(roomRunId: string): Promise<void> {
 }
 
 async function processRoom(roomRunId: string): Promise<void> {
-  const locked = await acquireLock(roomRunId);
-  if (!locked) return;
+  if (!(await acquireLock(roomRunId))) return;
+
+  let heartbeatInProgress = false;
+  let lockLost = false;
+
+  const heartbeat = setInterval(async () => {
+    if (heartbeatInProgress || lockLost) return;
+    heartbeatInProgress = true;
+    try {
+      if (!(await renewLock(roomRunId))) {
+        lockLost = true;
+        console.error(`[Conclave Worker] Lost lock for roomRun ${roomRunId}`);
+      }
+    } catch (error) {
+      lockLost = true;
+      console.error(`[Conclave Worker] Lock heartbeat failed for ${roomRunId}:`, error);
+    } finally {
+      heartbeatInProgress = false;
+    }
+  }, HEARTBEAT_INTERVAL_MS);
 
   try {
-    await runOrchestrationCycle(roomRunId);
-    await renewLock(roomRunId);
-  } catch (err) {
-    console.error(`Orchestration error for roomRun ${roomRunId}:`, err);
+    if (!lockLost) {
+      await runOrchestrationCycle(roomRunId, WORKER_ID);
+    }
+  } catch (error) {
+    console.error(`[Conclave Worker] Orchestration error for roomRun ${roomRunId}:`, error);
   } finally {
-    // Keep lock held between cycles; released only on shutdown or completion
+    clearInterval(heartbeat);
+    try {
+      await releaseLock(roomRunId);
+    } catch (error) {
+      // The lock expires automatically if the worker cannot release it.
+      console.error(`[Conclave Worker] Failed to release lock for ${roomRunId}:`, error);
+    }
   }
 }
 
@@ -93,18 +118,21 @@ async function main() {
         if (!running) break;
         await processRoom(run.id);
       }
-    } catch (err) {
-      console.error('[Conclave Worker] Poll cycle error:', err);
+    } catch (error) {
+      console.error('[Conclave Worker] Poll cycle error:', error);
     }
 
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    if (running) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    }
   }
 
   console.log('[Conclave Worker] Shutting down...');
   await prisma.$disconnect();
 }
 
-main().catch((err) => {
-  console.error('[Conclave Worker] Fatal:', err);
-  process.exit(1);
+main().catch(async (error) => {
+  console.error('[Conclave Worker] Fatal:', error);
+  await prisma.$disconnect();
+  process.exitCode = 1;
 });
