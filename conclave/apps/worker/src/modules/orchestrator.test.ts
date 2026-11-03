@@ -117,6 +117,11 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
         if (where.currentTurn !== undefined && run.currentTurn !== where.currentTurn) {
           return { count: 0 };
         }
+        if (where.startedAt !== undefined) {
+          const expected = where.startedAt?.getTime?.() ?? where.startedAt;
+          const actual = run.startedAt?.getTime?.() ?? run.startedAt ?? null;
+          if (actual !== expected) return { count: 0 };
+        }
         Object.assign(run, data);
         return { count: 1 };
       },
@@ -394,6 +399,31 @@ describe('runOrchestrationCycle', () => {
       return {
         id: 'resp_after_lease_loss',
         output_text: 'Must not be persisted',
+        usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+      };
+    });
+
+    await expect(runOrchestrationCycle(roomRunId, 'worker-owner'))
+      .rejects.toThrow('Worker lease was lost');
+
+    expect(mockPrisma.getRoomMessages(roomId)).toHaveLength(0);
+    expect(mockPrisma.getRoomRun(roomRunId).currentTurn).toBe(0);
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('running');
+  });
+
+  it('rejects a response from an earlier room execution after restart or resume', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    const roomRun = mockPrisma.getRoomRun(roomRunId);
+    const originalStartedAt = new Date(Date.now() - 5_000);
+    roomRun.startedAt = originalStartedAt;
+    roomRun.lockOwner = 'worker-owner';
+    roomRun.lockExpiresAt = new Date(Date.now() + 20_000);
+
+    mockCreate.mockImplementationOnce(async () => {
+      roomRun.startedAt = new Date(originalStartedAt.getTime() + 1_000);
+      return {
+        id: 'resp_from_previous_execution',
+        output_text: 'Must not enter the restarted room',
         usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
       };
     });
