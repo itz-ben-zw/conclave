@@ -203,6 +203,30 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
         {agentError && <p role="alert" className="mt-2 text-sm text-red-600">{agentError}</p>}
       </section>
 
+      <section className="mb-4 rounded-xl border bg-white p-4">
+        <h2 className="font-semibold">Room memory ({roomMemories.length})</h2>
+        <p className="mt-1 text-xs text-gray-500">Shared reference notes available to every AI agent in this room.</p>
+        <div className="mt-3 space-y-2">
+          {roomMemories.map((memory) => (
+            <article key={memory.id} className="rounded-lg bg-gray-50 p-3">
+              <div className="whitespace-pre-wrap text-sm">{memory.content}</div>
+              <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
+                <span>{memory.source} · confidence {Number(memory.confidence).toFixed(2)}</span>
+                <button type="button" onClick={() => void handleDeleteRoomMemory(memory.id)} className="font-medium text-red-600 hover:underline">Delete</button>
+              </div>
+            </article>
+          ))}
+          {roomMemories.length === 0 && <p className="text-sm text-gray-500">No shared notes yet.</p>}
+        </div>
+        <form onSubmit={handleAddRoomMemory} className="mt-3 flex gap-2">
+          <input value={newRoomMemory} onChange={(event) => setNewRoomMemory(event.target.value)} maxLength={5000} className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" placeholder="Add a useful room fact or decision..." />
+          <button disabled={savingMemory || !newRoomMemory.trim()} className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+            {savingMemory ? 'Saving...' : 'Save'}
+          </button>
+        </form>
+        {memoryError && <p role="alert" className="mt-2 text-sm text-red-600">{memoryError}</p>}
+      </section>
+
       <div className="flex-1 overflow-y-auto space-y-4 mb-4 border-b">
         {messages.map((m) => (
           <div
