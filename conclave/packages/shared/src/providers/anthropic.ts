@@ -135,7 +135,7 @@ export class AnthropicProvider implements AIProvider {
           const payload = JSON.parse(parsed.data) as AnthropicMessage;
 
           if (parsed.event === 'message_start') {
-            requestId = payload.id;
+            requestId = (payload as any).message?.id ?? payload.id;
           } else if (parsed.event === 'content_block_delta') {
             const delta = (payload as any).delta;
             if (delta?.type === 'text_delta' && typeof delta.text === 'string') {
