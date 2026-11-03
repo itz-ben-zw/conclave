@@ -29,6 +29,34 @@ export async function runOrchestrationCycle(
   }
 
   const room = roomRun.room;
+  const turnLimitReached = roomRun.totalTurns >= room.maxConsecutiveTurns;
+  const durationLimitReached = Boolean(
+    roomRun.startedAt &&
+    Date.now() - roomRun.startedAt.getTime() >= room.maxDiscussionMinutes * 60_000
+  );
+
+  if (turnLimitReached || durationLimitReached) {
+    const reason = turnLimitReached ? 'turn limit reached' : 'discussion time limit reached';
+    await prisma.$transaction(async (tx) => {
+      await tx.roomRun.update({
+        where: { id: roomRunId },
+        data: { status: 'completed', completedAt: new Date() },
+      });
+      await tx.room.update({
+        where: { id: room.id },
+        data: { status: 'completed', autonomousEnabled: false },
+      });
+      await tx.roomEvent.create({
+        data: {
+          roomId: room.id,
+          eventType: 'autonomous_completed',
+          payload: { reason },
+        },
+      });
+    });
+    return { spoke: false, reason };
+  }
+
   const members = await prisma.roomMember.findMany({
     where: { roomId: room.id, enabled: true },
     include: { agent: true },
