@@ -168,7 +168,7 @@ export function registerRoomRoutes(app: FastifyInstance) {
     const parsed = UpdateRoomSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.message });
     const data = parsed.data;
-    const room = await prisma.room.update({
+    const updated = await prisma.room.updateMany({
       where: { id, ownerId: userId },
       data: {
         title: data.title,
@@ -178,7 +178,9 @@ export function registerRoomRoutes(app: FastifyInstance) {
         maxResponseTokens: data.maxResponseTokens,
       },
     });
-    return room;
+    if (updated.count === 0) return reply.code(404).send({ error: 'Room not found' });
+
+    return prisma.room.findFirst({ where: { id, ownerId: userId } });
   });
 
   app.delete('/rooms/:id', async (req, reply) => {
