@@ -16,7 +16,7 @@ Set the output as `CONCLAVE_CREDENTIALS_KEY` in the API and worker environments.
 
 The shared package uses AES-256-GCM with a fresh 96-bit nonce for every encryption. The stored envelope is versioned (`v1`) and contains the nonce, authentication tag, and ciphertext. User ID and provider name are authenticated as additional data, preventing a ciphertext from being moved between users or provider records without detection.
 
-The module deliberately requires callers to supply the key and owner/provider context. API and worker integration must load the key from `CONCLAVE_CREDENTIALS_KEY` and decrypt only immediately before a provider request. Never log plaintext credentials, ciphertext, authorization headers, or raw provider errors that may contain request details.
+The module deliberately requires callers to supply the key and owner/provider context. The authenticated agent-test route decrypts the signed-in user's credential; autonomous execution decrypts the room owner's credential. Both API and worker processes must load the same key from `CONCLAVE_CREDENTIALS_KEY`. A missing record or failed decryption stops the provider call. Never log plaintext credentials, ciphertext, authorization headers, or raw provider errors that may contain request details.
 
 ## Rotation and recovery
 
