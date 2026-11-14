@@ -7,6 +7,7 @@ import {
   reserveUsageReservation,
   settleUsageReservation,
   UsageBudgetExceededError,
+  UsageAdjustmentConflictError,
   UsageReservationNotFoundError,
 } from '@conclave/db';
 import { buildApp } from '../server';
@@ -415,6 +416,10 @@ describe('usage budget API', () => {
     const reconciled = await reconcileUnknownUsageReservation(prisma, reconciliationInput);
     expect(reconciled).toEqual({ status: 'reconciled', actualCostMicroUsd: 1_000n });
     expect(await reconcileUnknownUsageReservation(prisma, reconciliationInput)).toEqual(reconciled);
+    await expect(reconcileUnknownUsageReservation(prisma, {
+      ...reconciliationInput,
+      evidence: 'A different billing document reference',
+    })).rejects.toThrow(UsageAdjustmentConflictError);
 
     const reconciledPeriod = await prisma.usageBudgetPeriod.findUniqueOrThrow({
       where: { userId_periodStart: { userId: concurrentUserId, periodStart } },
