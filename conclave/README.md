@@ -21,7 +21,7 @@ The API and worker share the same PostgreSQL database. The worker claims a short
 - Node.js 22 or newer.
 - pnpm 9.15.0.
 - PostgreSQL 16 or newer.
-- At least one AI provider API key for autonomous conversations.
+- A valid `CONCLAVE_CREDENTIALS_KEY` for encrypted per-user provider credentials.
 
 ## Local setup
 
