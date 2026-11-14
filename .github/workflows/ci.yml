@@ -16,6 +16,7 @@ on:
     branches:
       - main
       - master
+      - 'phase-2/**'
 
 jobs:
   verify:
@@ -70,7 +71,7 @@ jobs:
       - name: Smoke-test PostgreSQL models and relations
         run: pnpm --filter @conclave/api exec tsx ../../scripts/db-smoke.ts
 
-      - name: Run PostgreSQL authentication integration tests
+      - name: Run PostgreSQL API integration tests
         run: pnpm --filter @conclave/api test:integration
 
       - name: Run tests
