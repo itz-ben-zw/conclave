@@ -410,7 +410,9 @@ export async function reconcileUnknownUsageReservation(
       if (
         existing.userId !== input.userId ||
         existing.attemptKey !== input.attemptKey ||
-        existing.actualCostMicroUsd !== input.actualCostMicroUsd
+        existing.actualCostMicroUsd !== input.actualCostMicroUsd ||
+        existing.adjustmentReason !== input.reason.trim() ||
+        existing.adjustmentEvidence !== input.evidence.trim()
       ) {
         throw new UsageAdjustmentConflictError();
       }
@@ -503,7 +505,9 @@ export async function reconcileUnknownUsageReservation(
         existing &&
         existing.userId === input.userId &&
         existing.attemptKey === input.attemptKey &&
-        existing.actualCostMicroUsd === input.actualCostMicroUsd
+        existing.actualCostMicroUsd === input.actualCostMicroUsd &&
+        existing.adjustmentReason === input.reason.trim() &&
+        existing.adjustmentEvidence === input.evidence.trim()
       ) {
         return {
           status: 'reconciled' as const,
