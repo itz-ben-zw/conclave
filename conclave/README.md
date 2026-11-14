@@ -90,17 +90,20 @@ The API integration tests require a reachable PostgreSQL database. CI provisions
 - Memory expiry, source and confidence metadata.
 - Persisted room events delivered over SSE.
 - Worker room leases and turn recovery.
+- Per-user monthly usage budgets with preflight reservations, append-only provider-attempt accounting, and owner-scoped reconciliation for uncertain charges.
+- Versioned standard text-token pricing estimates with integer micro-USD accounting; unknown models and unsupported billing modes fail closed.
 - Bounded provider retries for transient rate-limit, server and network failures, with up to three attempts and 5s/15s backoff.
 
 ## Important limitations
 
 - Google OAuth, email verification and password recovery are not implemented.
 - API requests are limited to 120 per minute per authenticated user or unauthenticated IP. Both the API limiter and authentication throttling are process-local; multi-instance production deployments need a shared Redis-backed limiter.
-- Memory management UI is manual. Automatic memory extraction is not implemented.
-- Memory retrieval currently uses recent entries, not semantic/vector search.
+- Memory management UI is manual. Automatic memory extraction and semantic/vector search are not implemented.
+- Existing memory retrieval is still based on recent records rather than relevance ranking; memory permission records and memory settings are not yet fully enforced.
 - Transient provider failures are retried up to three times with 5s and 15s backoff. Authentication/configuration errors fail immediately.
 - The worker persists each completed turn transactionally, but an external provider call can be repeated if a worker crashes after the provider responds and before the database transaction commits.
 - The database is currently managed with `prisma db push`. A reviewed migration baseline is required before production deployment.
-- Token/cost accounting, hard spending limits, per-user quotas, production monitoring, backups and deployment hardening remain outstanding.
+- Usage budgets enforce Conclave's preflight estimates, not provider-side billing limits or exact invoice amounts. Tokenization and unrepresented billing dimensions can cause provider invoices to differ.
+- Per-user quotas beyond the monthly AI usage budget, production monitoring, backups, reviewed database migrations and deployment hardening remain outstanding.
 
 Do not deploy this branch to production until the remaining security, migration, runtime and operational work has been completed.
