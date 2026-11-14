@@ -241,6 +241,12 @@ describe('usage budget API', () => {
       outputRateMicroUsdPerMillion: 10_000_000n,
     });
 
+    await expect(reserveUsageReservation(prisma, {
+      ...reservationInput(99),
+      attemptKey: 'invalid-token-estimate',
+      estimatedInputTokens: 1.5,
+    })).rejects.toThrow(RangeError);
+
     const results = await Promise.allSettled([
       reserveUsageReservation(prisma, reservationInput(1)),
       reserveUsageReservation(prisma, reservationInput(2)),
@@ -279,6 +285,14 @@ describe('usage budget API', () => {
       latencyMs: 80,
     });
     expect(settled).toEqual({ status: 'settled', actualCostMicroUsd: 125n });
+    const recoveredSettlement = await settleUsageReservation(prisma, attemptKey, {
+      inputTokens: 10,
+      outputTokens: 10,
+      totalTokens: 20,
+      providerRequestId: 'postgres-concurrency-test',
+      latencyMs: 80,
+    });
+    expect(recoveredSettlement).toEqual(settled);
 
     const settledPeriod = await prisma.usageBudgetPeriod.findUniqueOrThrow({
       where: { userId_periodStart: { userId: concurrentUserId, periodStart } },
@@ -326,6 +340,53 @@ describe('usage budget API', () => {
       usageStatus: 'unknown',
       latencyMs: 300,
     });
+  });
+
+  it('keeps partial provider usage unknown rather than treating missing tokens as zero', async () => {
+    const attemptKey = `partial-attempt-${suffix}`;
+    await reserveUsageReservation(prisma, {
+      userId: concurrentUserId,
+      provider: 'openai',
+      model: 'gpt-4o',
+      roomId: 'partial-room',
+      agentId: 'partial-agent',
+      agentRunId: 'partial-run',
+      attempt: 5,
+      attemptKey,
+      estimatedInputTokens: 500,
+      estimatedOutputTokens: 200,
+      estimatedCostMicroUsd: 20_000n,
+      pricingCatalogVersion: 'integration-test',
+      inputRateMicroUsdPerMillion: 2_500_000n,
+      outputRateMicroUsdPerMillion: 10_000_000n,
+    });
+
+    const result = await settleUsageReservation(prisma, attemptKey, {
+      inputTokens: 100,
+      providerRequestId: 'partial-provider-usage',
+    });
+    expect(result).toEqual({ status: 'unknown' });
+
+    const periodStart = new Date(Date.UTC(
+      new Date().getUTCFullYear(),
+      new Date().getUTCMonth(),
+      1
+    ));
+    const period = await prisma.usageBudgetPeriod.findUniqueOrThrow({
+      where: { userId_periodStart: { userId: concurrentUserId, periodStart } },
+    });
+    expect(period.reservedMicroUsd).toBe(50_000n);
+    expect(period.committedMicroUsd).toBe(50_125n);
+    const unknown = await prisma.usageLedger.findUniqueOrThrow({
+      where: { entryKey: `${attemptKey}:unknown` },
+    });
+    expect(unknown).toMatchObject({
+      eventType: 'UNKNOWN',
+      usageStatus: 'unknown',
+      providerRequestId: 'partial-provider-usage',
+    });
+    expect(unknown.inputTokens).toBeNull();
+    expect(unknown.outputTokens).toBeNull();
   });
 
   it('will not lower a monthly cap beneath already committed usage', async () => {
