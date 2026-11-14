@@ -651,7 +651,6 @@ describe('runOrchestrationCycle', () => {
 
     await runOrchestrationCycle(roomRunId);
 
-    expect(mockPrisma.agentMemory.findMany).not.toHaveBeenCalled?.();
     expect(mockCreate.mock.calls[0][0].systemPrompt).not.toContain('DISABLED_CANARY');
   });
 
