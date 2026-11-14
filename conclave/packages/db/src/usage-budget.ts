@@ -94,6 +94,14 @@ export async function reserveUsageReservation(
   if (!Number.isSafeInteger(input.attempt) || input.attempt < 1) {
     throw new RangeError('attempt must be a positive safe integer');
   }
+  for (const [label, value] of [
+    ['estimatedInputTokens', input.estimatedInputTokens],
+    ['estimatedOutputTokens', input.estimatedOutputTokens],
+  ] as const) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new RangeError(`${label} must be a non-negative safe integer`);
+    }
+  }
   if (!input.attemptKey.trim()) throw new TypeError('attemptKey is required');
   if (input.estimatedCostMicroUsd <= 0n) {
     throw new RangeError('Provider attempt must reserve a positive estimated cost');
@@ -202,7 +210,7 @@ export async function settleUsageReservation(
   attemptKey: string,
   usage: ProviderUsageResult | null
 ): Promise<{ status: 'settled' | 'unknown'; actualCostMicroUsd?: bigint }> {
-  return withSerializableRetry(db, async (tx: any) => {
+  const settle = () => withSerializableRetry(db, async (tx) => {
     const reservation = await tx.usageLedger.findUnique({
       where: { entryKey: `${attemptKey}:reserved` },
     });
@@ -307,6 +315,27 @@ export async function settleUsageReservation(
 
     return { status: 'settled' as const, actualCostMicroUsd };
   });
+
+  try {
+    return await settle();
+  } catch (error) {
+    // Two recovery workers can race to append the same settlement event.
+    // If a unique-key conflict wins that race, return the durable ledger result.
+    if (isPrismaError(error, 'P2002')) {
+      const existingSettlement = await db.usageLedger.findFirst({
+        where: {
+          attemptKey,
+          eventType: { in: ['SETTLED', 'UNKNOWN'] },
+        },
+      });
+      if (existingSettlement) {
+        return existingSettlement.eventType === 'SETTLED'
+          ? { status: 'settled' as const, actualCostMicroUsd: existingSettlement.actualCostMicroUsd ?? undefined }
+          : { status: 'unknown' as const };
+      }
+    }
+    throw error;
+  }
 }
 
 export async function markUsageReservationUnknown(
