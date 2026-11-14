@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { listPricedModels, PRICING_CATALOG_VERSION } from '@conclave/shared';
 import { prisma } from '../lib/db';
 
 const budgetBodySchema = z.object({
@@ -19,7 +20,35 @@ function withNoStore(reply: { header(name: string, value: string): unknown }) {
   reply.header('Cache-Control', 'no-store');
 }
 
+function formatMicroUsdAsUsd(value: number): string {
+  const microUsd = BigInt(value);
+  const whole = microUsd / 1_000_000n;
+  const fraction = (microUsd % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
+  return fraction ? `${whole}.${fraction}` : whole.toString();
+}
+
 export function registerUsageRoutes(app: FastifyInstance) {
+  app.get('/usage/pricing', async (req, reply) => {
+    const userId = (req.session as any)?.userId;
+    if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
+    withNoStore(reply);
+
+    return {
+      catalogVersion: PRICING_CATALOG_VERSION,
+      currency: 'USD',
+      unit: 'per 1,000,000 text tokens',
+      models: listPricedModels().map((pricing) => ({
+        provider: pricing.provider,
+        model: pricing.model,
+        inputUsdPerMillion: formatMicroUsdAsUsd(pricing.inputRateMicroUsdPerMillion),
+        outputUsdPerMillion: formatMicroUsdAsUsd(pricing.outputRateMicroUsdPerMillion),
+        inputRateMicroUsdPerMillion: pricing.inputRateMicroUsdPerMillion,
+        outputRateMicroUsdPerMillion: pricing.outputRateMicroUsdPerMillion,
+        sourceUrl: pricing.sourceUrl,
+      })),
+    };
+  });
+
   app.get('/usage/budget', async (req, reply) => {
     const userId = (req.session as any)?.userId;
     if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
