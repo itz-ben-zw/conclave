@@ -1,12 +1,9 @@
 export type ProviderName = 'openai' | 'gemini' | 'anthropic';
-
 export type ParticipantType = 'human' | 'agent';
-
 export type RoomStatus = 'idle' | 'running' | 'paused' | 'completed' | 'failed';
-
 export type MessageSenderType = 'human' | 'agent' | 'system';
-
 export type RunStatus = 'idle' | 'running' | 'paused' | 'completed' | 'failed';
+export type MemoryKind = 'context' | 'preference' | 'fact' | 'goal' | 'project' | 'instruction';
 
 export interface User {
   id: string;
@@ -56,7 +53,7 @@ export interface Message {
   id: string;
   roomId: string;
   senderType: MessageSenderType;
-  senderId: string | null; // agent id or user id
+  senderId: string | null;
   content: string;
   providerRequestId: string | null;
   tokenUsage: any | null;
@@ -74,7 +71,14 @@ export interface AgentRun {
   completedAt: Date | null;
 }
 
-export interface AgentMemory {
+export interface MemoryMetadata {
+  kind: MemoryKind;
+  importance: number;
+  lastUsedAt: Date | null;
+  updatedAt: Date;
+}
+
+export interface AgentMemory extends MemoryMetadata {
   id: string;
   agentId: string;
   content: string;
@@ -84,7 +88,7 @@ export interface AgentMemory {
   createdAt: Date;
 }
 
-export interface RoomMemory {
+export interface RoomMemory extends MemoryMetadata {
   id: string;
   roomId: string;
   content: string;
@@ -94,7 +98,7 @@ export interface RoomMemory {
   createdAt: Date;
 }
 
-export interface UserMemory {
+export interface UserMemory extends MemoryMetadata {
   id: string;
   userId: string;
   content: string;
@@ -103,6 +107,18 @@ export interface UserMemory {
   visibility: 'private' | 'agents' | 'all';
   expiresAt: Date | null;
   createdAt: Date;
+}
+
+export interface UserMemorySettings {
+  id: string;
+  userId: string;
+  memoriesEnabled: boolean;
+  autoCaptureEnabled: boolean;
+  maxPromptMemories: number;
+  maxPromptCharacters: number;
+  defaultRetentionDays: number | null;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface RoomSettings {
