@@ -441,6 +441,80 @@ describe('usage budget API', () => {
     expect(originalReservation.eventType).toBe('RESERVED');
   });
 
+  it('exposes owner-scoped manual reconciliation as an idempotent API operation', async () => {
+    const attemptKey = `api-reconcile-${suffix}`;
+    await reserveUsageReservation(prisma, {
+      userId: ownerId,
+      provider: 'openai',
+      model: 'gpt-4o',
+      roomId: 'api-reconcile-room',
+      agentId: 'api-reconcile-agent',
+      agentRunId: 'api-reconcile-run',
+      attempt: 7,
+      attemptKey,
+      estimatedInputTokens: 100,
+      estimatedOutputTokens: 100,
+      estimatedCostMicroUsd: 2_000n,
+      pricingCatalogVersion: 'integration-test',
+      inputRateMicroUsdPerMillion: 2_500_000n,
+      outputRateMicroUsdPerMillion: 10_000_000n,
+    });
+    await markUsageReservationUnknown(prisma, attemptKey);
+
+    const adjustmentKey = '20f6f85d-9120-4d87-ae43-cb7e4d707f01';
+    const payload = {
+      adjustmentKey,
+      actualCostMicroUsd: '900',
+      reason: 'Provider billing dashboard confirms lower charge',
+      evidence: 'Provider invoice reference INV-2026-11-14-1007',
+    };
+    const url = `/api/v1/usage/attempts/${encodeURIComponent(attemptKey)}/reconcile`;
+
+    const ownerResponse = await app!.inject({
+      method: 'POST',
+      url,
+      headers: { cookie: ownerCookie },
+      payload,
+    });
+    expect(ownerResponse.statusCode).toBe(200);
+    expect(ownerResponse.json()).toEqual({
+      status: 'reconciled',
+      actualCostMicroUsd: '900',
+      adjustmentKey,
+    });
+
+    const repeated = await app!.inject({
+      method: 'POST',
+      url,
+      headers: { cookie: ownerCookie },
+      payload,
+    });
+    expect(repeated.statusCode).toBe(200);
+    expect(repeated.json()).toEqual(ownerResponse.json());
+
+    const otherUser = await app!.inject({
+      method: 'POST',
+      url,
+      headers: { cookie: otherCookie },
+      payload: {
+        ...payload,
+        adjustmentKey: '4bbf4b8b-4c2a-4294-b241-9c100ec3d99a',
+      },
+    });
+    expect(otherUser.statusCode).toBe(404);
+
+    const adjustment = await prisma.usageLedger.findUniqueOrThrow({
+      where: { adjustmentKey },
+    });
+    expect(adjustment).toMatchObject({
+      eventType: 'ADJUSTMENT',
+      usageStatus: 'manually_reconciled',
+      actualCostMicroUsd: 900n,
+      adjustmentReason: payload.reason,
+      adjustmentEvidence: payload.evidence,
+    });
+  });
+
   it('will not lower a monthly cap beneath already committed usage', async () => {
     const response = await app!.inject({
       method: 'PUT',
