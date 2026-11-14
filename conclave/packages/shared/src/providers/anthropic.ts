@@ -89,9 +89,11 @@ export class AnthropicProvider implements AIProvider {
       content: extractText(payload),
       providerRequestId: payload.id ?? response.headers.get('request-id'),
       tokenUsage: usage ? {
-        inputTokens: usage.input_tokens ?? 0,
-        outputTokens: usage.output_tokens ?? 0,
-        totalTokens: (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0),
+        inputTokens: usage.input_tokens ?? undefined,
+        outputTokens: usage.output_tokens ?? undefined,
+        totalTokens: usage.input_tokens !== undefined && usage.output_tokens !== undefined
+          ? usage.input_tokens + usage.output_tokens
+          : undefined,
       } : null,
       latencyMs: Date.now() - startedAt,
     };
