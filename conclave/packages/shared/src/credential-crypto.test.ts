@@ -24,7 +24,7 @@ describe('provider credential encryption', () => {
   it('rejects ciphertext modified after encryption', () => {
     const encrypted = encryptProviderCredential('sk-test-secret', owner, 'openai', key);
     const parts = encrypted.split('.');
-    parts[3] = `A${parts[3]!.slice(1)}`;
+    parts[3] = `${parts[3]!.startsWith('A') ? 'B' : 'A'}${parts[3]!.slice(1)}`;
     expect(() => decryptProviderCredential(parts.join('.'), owner, 'openai', key)).toThrow();
   });
 
