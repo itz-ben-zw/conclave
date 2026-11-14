@@ -351,6 +351,9 @@ model UsageLedger {
   reservedMicroUsd            BigInt   @default(0)
   actualCostMicroUsd         BigInt?
   usageStatus                String   @default("unknown")
+  adjustmentKey              String?  @unique
+  adjustmentReason            String?
+  adjustmentEvidence          String?
   createdAt                  DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
