@@ -371,6 +371,38 @@ describe('runOrchestrationCycle', () => {
     expect(mockCreate).toHaveBeenCalledTimes(1);
   });
 
+  it('marks a prior unjournaled provider attempt unknown before retrying after a worker crash', async () => {
+    const { roomRunId, roomId, agentAId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockPrisma.agentRuns.push({
+      id: 'orphaned_agent_run',
+      agentId: agentAId,
+      roomId,
+      status: 'retrying',
+      idempotencyKey: `run:${roomRunId}:1:1`,
+      attemptCount: 1,
+      nextAttemptAt: new Date(Date.now() - 1_000),
+      providerResponse: null,
+      providerResponseReceivedAt: null,
+      providerResponseRunSequence: null,
+      providerResponseStartedAt: null,
+    });
+    mockCreate.mockResolvedValueOnce({
+      id: 'recovered-worker-response',
+      output_text: 'Recovered after retry',
+      usage: { input_tokens: 5, output_tokens: 5, total_tokens: 10 },
+    });
+
+    const result = await runOrchestrationCycle(roomRunId);
+
+    expect(result).toMatchObject({ spoke: true });
+    expect(mockMarkUnknown).toHaveBeenCalledWith('orphaned_agent_run:1');
+    expect(mockReserveUsage).toHaveBeenCalledWith(expect.objectContaining({
+      agentRunId: 'orphaned_agent_run',
+      attempt: 2,
+      attemptKey: 'orphaned_agent_run:2',
+    }));
+  });
+
   it('reserves a budget before calling the provider and settles reported usage', async () => {
     const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
     mockCreate.mockResolvedValueOnce({
