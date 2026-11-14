@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '../lib/db';
-import { reserveUsageReservation, settleUsageReservation, UsageBudgetExceededError } from '@conclave/db';
+import { markUsageReservationUnknown, reserveUsageReservation, settleUsageReservation, UsageBudgetExceededError } from '@conclave/db';
 import { buildApp } from '../server';
 
 function sessionCookie(response: { headers: Record<string, unknown> }): string {
@@ -256,6 +256,46 @@ describe('usage budget API', () => {
     expect(settledPeriod.committedMicroUsd).toBe(125n);
     expect(settledPeriod.reservedMicroUsd).toBe(0n);
     expect(settledPeriod.spentMicroUsd).toBe(125n);
+  });
+
+  it('retains an ambiguous provider attempt as an unknown committed reservation', async () => {
+    const attemptKey = `unknown-attempt-${suffix}`;
+    await reserveUsageReservation(prisma, {
+      userId: concurrentUserId,
+      provider: 'openai',
+      model: 'gpt-4o',
+      roomId: 'unknown-room',
+      agentId: 'unknown-agent',
+      agentRunId: 'unknown-run',
+      attempt: 4,
+      attemptKey,
+      estimatedInputTokens: 500,
+      estimatedOutputTokens: 200,
+      estimatedCostMicroUsd: 30_000n,
+      pricingCatalogVersion: 'integration-test',
+      inputRateMicroUsdPerMillion: 2_500_000n,
+      outputRateMicroUsdPerMillion: 10_000_000n,
+    });
+    await markUsageReservationUnknown(prisma, attemptKey, 300);
+
+    const periodStart = new Date(Date.UTC(
+      new Date().getUTCFullYear(),
+      new Date().getUTCMonth(),
+      1
+    ));
+    const period = await prisma.usageBudgetPeriod.findUniqueOrThrow({
+      where: { userId_periodStart: { userId: concurrentUserId, periodStart } },
+    });
+    expect(period.reservedMicroUsd).toBe(30_000n);
+    expect(period.committedMicroUsd).toBe(30_125n);
+    const unknownEvent = await prisma.usageLedger.findUniqueOrThrow({
+      where: { entryKey: `${attemptKey}:unknown` },
+    });
+    expect(unknownEvent).toMatchObject({
+      eventType: 'UNKNOWN',
+      usageStatus: 'unknown',
+      latencyMs: 300,
+    });
   });
 
   it('will not lower a monthly cap beneath already committed usage', async () => {
