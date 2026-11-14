@@ -237,17 +237,23 @@ export async function settleUsageReservation(
     });
     if (!reservation) throw new Error('Provider usage reservation was not found');
 
-    const existingSettlement = await tx.usageLedger.findFirst({
+    const existingResolution = await tx.usageLedger.findFirst({
       where: {
         attemptKey,
-        eventType: { in: ['SETTLED', 'UNKNOWN', 'ADJUSTMENT'] },
+        eventType: { in: ['SETTLED', 'ADJUSTMENT'] },
       },
     });
-    if (existingSettlement) {
-      return existingSettlement.eventType === 'UNKNOWN'
-        ? { status: 'unknown' as const }
-        : { status: 'settled' as const, actualCostMicroUsd: existingSettlement.actualCostMicroUsd ?? undefined };
+    if (existingResolution) {
+      return {
+        status: 'settled' as const,
+        actualCostMicroUsd: existingResolution.actualCostMicroUsd ?? undefined,
+      };
     }
+
+    const existingUnknown = await tx.usageLedger.findFirst({
+      where: { attemptKey, eventType: 'UNKNOWN' },
+    });
+    if (existingUnknown) return { status: 'unknown' as const };
 
     const validInput = Number.isSafeInteger(usage?.inputTokens) && (usage?.inputTokens ?? -1) >= 0;
     const validOutput = Number.isSafeInteger(usage?.outputTokens) && (usage?.outputTokens ?? -1) >= 0;
@@ -343,17 +349,22 @@ export async function settleUsageReservation(
     // Two recovery workers can race to append the same settlement event.
     // If a unique-key conflict wins that race, return the durable ledger result.
     if (isPrismaError(error, 'P2002')) {
-      const existingSettlement = await db.usageLedger.findFirst({
+      const existingResolution = await db.usageLedger.findFirst({
         where: {
           attemptKey,
-          eventType: { in: ['SETTLED', 'UNKNOWN'] },
+          eventType: { in: ['SETTLED', 'ADJUSTMENT'] },
         },
       });
-      if (existingSettlement) {
-        return existingSettlement.eventType === 'UNKNOWN'
-          ? { status: 'unknown' as const }
-          : { status: 'settled' as const, actualCostMicroUsd: existingSettlement.actualCostMicroUsd ?? undefined };
+      if (existingResolution) {
+        return {
+          status: 'settled' as const,
+          actualCostMicroUsd: existingResolution.actualCostMicroUsd ?? undefined,
+        };
       }
+      const existingUnknown = await db.usageLedger.findFirst({
+        where: { attemptKey, eventType: 'UNKNOWN' },
+      });
+      if (existingUnknown) return { status: 'unknown' as const };
     }
     throw error;
   }
