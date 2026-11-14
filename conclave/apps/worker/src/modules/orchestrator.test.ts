@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockPrisma, mockCreate, mockDecryptCredential } = vi.hoisted(() => {
+const {
+  mockPrisma,
+  mockCreate,
+  mockDecryptCredential,
+  mockReserveUsage,
+  mockSettleUsage,
+  mockMarkUnknown,
+} = vi.hoisted(() => {
   let sequence = 0;
   const rooms = new Map<string, any>();
   const agents = new Map<string, any>();
@@ -262,12 +269,27 @@ const { mockPrisma, mockCreate, mockDecryptCredential } = vi.hoisted(() => {
     mockPrisma: prisma,
     mockCreate: vi.fn(),
     mockDecryptCredential: vi.fn((_encrypted: string, userId: string, provider: string) => `decrypted:${userId}:${provider}`),
+    mockReserveUsage: vi.fn(async () => ({ entryKey: 'attempt:reserved', periodStart: new Date('2026-11-01T00:00:00.000Z'), reservedMicroUsd: 1n })),
+    mockSettleUsage: vi.fn(async () => ({ status: 'settled' })),
+    mockMarkUnknown: vi.fn(async () => undefined),
   };
 });
 
 vi.mock('@conclave/db', () => ({ prisma: mockPrisma }));
+vi.mock('./usage-budget', () => ({
+  reserveProviderAttempt: mockReserveUsage,
+  settleProviderAttempt: mockSettleUsage,
+  markProviderAttemptUnknown: mockMarkUnknown,
+}));
+
 vi.mock('@conclave/shared', () => {
   class MockProvider {
+    async estimateUsage(request: any) {
+      return {
+        estimatedInputTokens: 1_000,
+        estimatedOutputTokens: request.maxTokens ?? 500,
+      };
+    }
     async generate(request: any) {
       const response = await mockCreate(request);
       if (response && typeof response.content === 'string') return response;
@@ -303,6 +325,12 @@ describe('runOrchestrationCycle', () => {
     mockPrisma.roomMemory.findMany = async () => [];
     mockCreate.mockReset();
     mockDecryptCredential.mockClear();
+    mockReserveUsage.mockReset();
+    mockReserveUsage.mockResolvedValue({ entryKey: 'attempt:reserved', periodStart: new Date('2026-11-01T00:00:00.000Z'), reservedMicroUsd: 1n });
+    mockSettleUsage.mockReset();
+    mockSettleUsage.mockResolvedValue({ status: 'settled' });
+    mockMarkUnknown.mockReset();
+    mockMarkUnknown.mockResolvedValue(undefined);
   });
 
   it('selects agents in round-robin order and persists each response', async () => {
@@ -341,6 +369,53 @@ describe('runOrchestrationCycle', () => {
       expect.any(Buffer)
     );
     expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('reserves a budget before calling the provider and settles reported usage', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockCreate.mockResolvedValueOnce({
+      id: 'budgeted-response',
+      output_text: 'Budgeted response',
+      usage: { input_tokens: 20, output_tokens: 10, total_tokens: 30 },
+    });
+
+    await runOrchestrationCycle(roomRunId);
+
+    expect(mockReserveUsage).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'user_test',
+      provider: 'openai',
+      model: 'gpt-4o',
+      roomId: 'room_test',
+      agentId: 'agent_a',
+      attempt: 1,
+      estimatedOutputTokens: 500,
+    }));
+    expect(mockSettleUsage).toHaveBeenCalledWith(expect.stringContaining(':'), expect.objectContaining({
+      inputTokens: 20,
+      outputTokens: 10,
+      providerRequestId: 'budgeted-response',
+    }));
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks provider execution when the budget reservation is rejected', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockReserveUsage.mockRejectedValueOnce(new Error('budget exceeded'));
+
+    await expect(runOrchestrationCycle(roomRunId)).rejects.toThrow('budget exceeded');
+
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('failed');
+  });
+
+  it('retains an unknown reservation when a provider call fails ambiguously', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockCreate.mockRejectedValueOnce(new TypeError('fetch failed'));
+
+    await expect(runOrchestrationCycle(roomRunId)).rejects.toThrow('fetch failed');
+
+    expect(mockReserveUsage).toHaveBeenCalledTimes(1);
+    expect(mockMarkUnknown).toHaveBeenCalledTimes(1);
   });
 
   it('does not call a provider when the room owner has no saved credential', async () => {
