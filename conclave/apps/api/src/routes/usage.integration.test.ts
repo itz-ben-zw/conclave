@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '../lib/db';
+import { reserveUsageReservation, settleUsageReservation, UsageBudgetExceededError } from '@conclave/db';
 import { buildApp } from '../server';
 
 function sessionCookie(response: { headers: Record<string, unknown> }): string {
@@ -15,15 +16,17 @@ describe('usage budget API', () => {
   const suffix = Date.now();
   const ownerEmail = `usage-owner-${suffix}@example.test`;
   const otherEmail = `usage-other-${suffix}@example.test`;
+  const concurrentEmail = `usage-concurrent-${suffix}@example.test`;
   const password = 'integration-test-password-2026';
   let ownerId = '';
   let otherId = '';
+  let concurrentUserId = '';
   let ownerCookie = '';
   let otherCookie = '';
 
   beforeAll(async () => {
     await prisma.user.deleteMany({
-      where: { email: { in: [ownerEmail, otherEmail] } },
+      where: { email: { in: [ownerEmail, otherEmail, concurrentEmail] } },
     });
     app = buildApp();
 
@@ -39,14 +42,16 @@ describe('usage budget API', () => {
 
     ownerCookie = await register(ownerEmail, 'Usage Owner');
     otherCookie = await register(otherEmail, 'Other User');
+    await register(concurrentEmail, 'Concurrent Budget User');
     ownerId = (await prisma.user.findUniqueOrThrow({ where: { email: ownerEmail } })).id;
     otherId = (await prisma.user.findUniqueOrThrow({ where: { email: otherEmail } })).id;
+    concurrentUserId = (await prisma.user.findUniqueOrThrow({ where: { email: concurrentEmail } })).id;
   });
 
   afterAll(async () => {
     if (app) await app.close();
     await prisma.user.deleteMany({
-      where: { email: { in: [ownerEmail, otherEmail] } },
+      where: { email: { in: [ownerEmail, otherEmail, concurrentEmail] } },
     });
     await prisma.$disconnect();
   });
@@ -182,6 +187,75 @@ describe('usage budget API', () => {
       headers: { cookie: otherCookie },
     });
     expect(otherLedger.json().entries).toHaveLength(0);
+  });
+
+  it('serializes concurrent PostgreSQL reservations so the monthly cap cannot be oversubscribed', async () => {
+    await prisma.usageBudget.create({
+      data: { userId: concurrentUserId, monthlyLimitMicroUsd: 100_000n },
+    });
+
+    const reservationInput = (attempt: number) => ({
+      userId: concurrentUserId,
+      provider: 'openai',
+      model: 'gpt-4o',
+      roomId: 'concurrent-room',
+      agentId: 'concurrent-agent',
+      agentRunId: 'concurrent-run',
+      attempt,
+      attemptKey: `concurrent-attempt-${attempt}`,
+      estimatedInputTokens: 1_000,
+      estimatedOutputTokens: 500,
+      estimatedCostMicroUsd: 60_000n,
+      pricingCatalogVersion: 'integration-test',
+      inputRateMicroUsdPerMillion: 2_500_000n,
+      outputRateMicroUsdPerMillion: 10_000_000n,
+    });
+
+    const results = await Promise.allSettled([
+      reserveUsageReservation(prisma, reservationInput(1)),
+      reserveUsageReservation(prisma, reservationInput(2)),
+      reserveUsageReservation(prisma, reservationInput(3)),
+    ]);
+    const successful = results.filter((result) => result.status === 'fulfilled');
+    const rejected = results.filter((result) => result.status === 'rejected');
+    expect(successful).toHaveLength(1);
+    expect(rejected).toHaveLength(2);
+    for (const result of rejected) {
+      if (result.status === 'rejected') {
+        expect(result.reason).toBeInstanceOf(UsageBudgetExceededError);
+      }
+    }
+
+    const periodStart = new Date(Date.UTC(
+      new Date().getUTCFullYear(),
+      new Date().getUTCMonth(),
+      1
+    ));
+    const period = await prisma.usageBudgetPeriod.findUniqueOrThrow({
+      where: { userId_periodStart: { userId: concurrentUserId, periodStart } },
+    });
+    expect(period.committedMicroUsd).toBe(60_000n);
+    expect(period.reservedMicroUsd).toBe(60_000n);
+    expect(period.spentMicroUsd).toBe(0n);
+
+    const winner = successful[0]!;
+    if (winner.status !== 'fulfilled') throw new Error('Expected one successful reservation');
+    const attemptKey = winner.value.entryKey.replace(/:reserved$/, '');
+    const settled = await settleUsageReservation(prisma, attemptKey, {
+      inputTokens: 10,
+      outputTokens: 10,
+      totalTokens: 20,
+      providerRequestId: 'postgres-concurrency-test',
+      latencyMs: 80,
+    });
+    expect(settled).toEqual({ status: 'settled', actualCostMicroUsd: 125n });
+
+    const settledPeriod = await prisma.usageBudgetPeriod.findUniqueOrThrow({
+      where: { userId_periodStart: { userId: concurrentUserId, periodStart } },
+    });
+    expect(settledPeriod.committedMicroUsd).toBe(125n);
+    expect(settledPeriod.reservedMicroUsd).toBe(0n);
+    expect(settledPeriod.spentMicroUsd).toBe(125n);
   });
 
   it('will not lower a monthly cap beneath already committed usage', async () => {
