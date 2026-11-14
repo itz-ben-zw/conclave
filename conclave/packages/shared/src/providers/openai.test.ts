@@ -93,6 +93,23 @@ describe('OpenAIProvider', () => {
       expect(systemInInput).toBe(false);
     });
 
+    it('preserves partial usage without inventing zero token counts', async () => {
+      mockCreate.mockResolvedValue({
+        id: 'resp_partial_usage',
+        output_text: 'Partial usage response.',
+        usage: { input_tokens: 25 },
+      });
+
+      const provider = new OpenAIProvider(baseConfig);
+      const result = await provider.generate(baseRequest);
+
+      expect(result.tokenUsage).toEqual({
+        inputTokens: 25,
+        outputTokens: undefined,
+        totalTokens: undefined,
+      });
+    });
+
     it('handles missing usage gracefully', async () => {
       mockCreate.mockResolvedValue({
         id: 'resp_no_usage',
