@@ -453,6 +453,13 @@ export async function runOrchestrationCycle(
     return { spoke: false, reason: 'provider retry limit reached' };
   }
 
+  // If an earlier process died after the reservation but before journaling a
+  // response, retain its committed amount and mark it explicitly unknown
+  // before creating a new external provider attempt.
+  if (agentRun.attemptCount > 0) {
+    await markProviderAttemptUnknown(`${agentRun.id}:${agentRun.attemptCount}`);
+  }
+
   const recentMessages = await prisma.message.findMany({
     where: { roomId: room.id },
     orderBy: { createdAt: 'desc' },
