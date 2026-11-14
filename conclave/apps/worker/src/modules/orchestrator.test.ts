@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockPrisma, mockCreate } = vi.hoisted(() => {
+const { mockPrisma, mockCreate, mockDecryptCredential } = vi.hoisted(() => {
   let sequence = 0;
   const rooms = new Map<string, any>();
   const agents = new Map<string, any>();
@@ -9,6 +9,7 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
   const messages: any[] = [];
   const agentRuns: any[] = [];
   const roomEvents: any[] = [];
+  let credentialLookupEnabled = true;
 
   const nextId = (prefix: string) => `${prefix}_${++sequence}`;
 
@@ -20,6 +21,14 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
     messages,
     agentRuns,
     roomEvents,
+    providerCredential: {
+      async findUnique({ where }: any) {
+        if (!credentialLookupEnabled) return null;
+        if (where.userId_provider.userId !== 'user_test') return null;
+        return { encryptedSecret: `encrypted:${where.userId_provider.userId}:${where.userId_provider.provider}` };
+      },
+      disableLookup() { credentialLookupEnabled = false; },
+    },
 
     reset() {
       sequence = 0;
@@ -30,6 +39,7 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
       messages.length = 0;
       agentRuns.length = 0;
       roomEvents.length = 0;
+      credentialLookupEnabled = true;
     },
 
     async seedRoomWithTwoAgents() {
@@ -248,7 +258,11 @@ const { mockPrisma, mockCreate } = vi.hoisted(() => {
     },
   };
 
-  return { mockPrisma: prisma, mockCreate: vi.fn() };
+  return {
+    mockPrisma: prisma,
+    mockCreate: vi.fn(),
+    mockDecryptCredential: vi.fn((_encrypted: string, userId: string, provider: string) => `decrypted:${userId}:${provider}`),
+  };
 });
 
 vi.mock('@conclave/db', () => ({ prisma: mockPrisma }));
@@ -274,6 +288,8 @@ vi.mock('@conclave/shared', () => {
     OpenAIProvider: MockProvider,
     GeminiProvider: MockProvider,
     AnthropicProvider: MockProvider,
+    decryptProviderCredential: mockDecryptCredential,
+    loadCredentialEncryptionKey: () => Buffer.alloc(32, 7),
   };
 });
 
@@ -286,6 +302,7 @@ describe('runOrchestrationCycle', () => {
     mockPrisma.reset();
     mockPrisma.roomMemory.findMany = async () => [];
     mockCreate.mockReset();
+    mockDecryptCredential.mockClear();
   });
 
   it('selects agents in round-robin order and persists each response', async () => {
@@ -305,6 +322,36 @@ describe('runOrchestrationCycle', () => {
       .toEqual(['A turn', 'B turn']);
     expect(mockPrisma.getRoomAgentRuns('room_test').every((run: any) => run.status === 'completed'))
       .toBe(true);
+  });
+
+  it('decrypts the room owner credential for the selected provider', async () => {
+    const { roomRunId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockCreate.mockResolvedValueOnce({
+      id: 'owner_credential_test',
+      output_text: 'Credential-backed response',
+      usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+    });
+
+    await runOrchestrationCycle(roomRunId);
+
+    expect(mockDecryptCredential).toHaveBeenCalledWith(
+      'encrypted:user_test:openai',
+      'user_test',
+      'openai',
+      expect.any(Buffer)
+    );
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call a provider when the room owner has no saved credential', async () => {
+    const { roomRunId, roomId } = await mockPrisma.seedRoomWithTwoAgents();
+    mockPrisma.providerCredential.disableLookup();
+
+    await expect(runOrchestrationCycle(roomRunId))
+      .rejects.toThrow('No provider credential is saved for the room owner');
+
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockPrisma.getRoomAgentRuns(roomId)[0].status).toBe('failed');
   });
 
   it('updates AgentRun using its database primary key, not the idempotency key', async () => {
