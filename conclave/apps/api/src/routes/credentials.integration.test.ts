@@ -98,6 +98,32 @@ describe('provider credential API', () => {
     expect(otherList.statusCode).toBe(200);
     expect(otherList.json().credentials).toHaveLength(0);
 
+    const unsupported = await server.inject({
+      method: 'PUT',
+      url: '/api/v1/credentials/unknown-provider',
+      headers: { cookie: ownerCookie },
+      payload: { apiKey: 'sk-private-test-key' },
+    });
+    expect(unsupported.statusCode).toBe(400);
+
+    const otherDelete = await server.inject({
+      method: 'DELETE',
+      url: '/api/v1/credentials/openai',
+      headers: { cookie: otherCookie },
+    });
+    expect(otherDelete.statusCode).toBe(200);
+    expect(otherDelete.json()).toEqual({ ok: true, deleted: false });
+
+    const stillOwned = await prisma.providerCredential.findUnique({
+      where: {
+        userId_provider: {
+          userId: (await prisma.user.findUniqueOrThrow({ where: { email: ownerEmail } })).id,
+          provider: 'openai',
+        },
+      },
+    });
+    expect(stillOwned).not.toBeNull();
+
     const deleted = await server.inject({
       method: 'DELETE',
       url: '/api/v1/credentials/openai',
