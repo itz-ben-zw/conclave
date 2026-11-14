@@ -596,6 +596,9 @@ export async function runOrchestrationCycle(
         await persistProviderResponse(storedResponse);
         return { spoke: true, agentName: agent.name };
       }
+      await markProviderAttemptUnknown(`${latest.id}:${latest.attemptCount}`);
+      await markAgentRunFailed(latest.id, 'Stored provider response is invalid');
+      return { spoke: false, reason: 'stored provider response is invalid' };
     }
     return { spoke: false, reason: 'provider attempt already claimed' };
   }
