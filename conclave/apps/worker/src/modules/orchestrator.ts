@@ -392,6 +392,7 @@ export async function runOrchestrationCycle(
     if (responseMatchesCurrentGeneration(agentRun)) {
       const storedResponse = parseStoredProviderResponse(agentRun.providerResponse);
       if (!storedResponse) {
+        await markProviderAttemptUnknown(`${agentRun.id}:${agentRun.attemptCount}`);
         await markAgentRunFailed(agentRun.id, 'Stored provider response is invalid');
         return { spoke: false, reason: 'stored provider response is invalid' };
       }
@@ -400,8 +401,18 @@ export async function runOrchestrationCycle(
       return { spoke: true, agentName: agent.name };
     }
 
+    // A stale generation may not speak into the current room turn, but its
+    // provider call can still have been billed. Account for that attempt before
+    // discarding the stale recovery marker.
+    const staleResponse = parseStoredProviderResponse(agentRun.providerResponse);
+    if (staleResponse) {
+      await settleResponseUsage(agentRun, staleResponse);
+    } else {
+      await markProviderAttemptUnknown(`${agentRun.id}:${agentRun.attemptCount}`);
+    }
+
     // A response from an earlier pause/resume or restarted generation must not
-    // be committed into the current conversation. Clear only its recovery marker.
+    // be committed into the current conversation.
     await prisma.agentRun.updateMany({
       where: {
         id: agentRun.id,
@@ -424,6 +435,9 @@ export async function runOrchestrationCycle(
         await persistProviderResponse(storedResponse);
         return { spoke: true, agentName: agent.name };
       }
+      await markProviderAttemptUnknown(`${agentRun.id}:${agentRun.attemptCount}`);
+      await markAgentRunFailed(agentRun.id, 'Stored provider response is invalid');
+      return { spoke: false, reason: 'stored provider response is invalid' };
     }
   }
 
