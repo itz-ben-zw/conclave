@@ -72,7 +72,10 @@ export function registerUsageRoutes(app: FastifyInstance) {
     const monthlyLimitMicroUsd = BigInt(parsed.data.monthlyLimitMicroUsd);
     const periodStart = currentUtcMonthStart();
 
-    let result: Awaited<ReturnType<typeof prisma.$transaction>> | undefined;
+    let result:
+      | { accepted: false }
+      | { accepted: true; budget: { monthlyLimitMicroUsd: bigint; updatedAt: Date } }
+      | undefined;
     for (let attempt = 0; attempt < 4; attempt += 1) {
       try {
         result = await prisma.$transaction(async (tx) => {
