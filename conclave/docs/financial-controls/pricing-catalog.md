@@ -13,6 +13,8 @@ The initial catalogue covers standard text input/output token rates for a delibe
 
 All rates are represented in code as integer micro-USD per million tokens. Cost arithmetic uses integer/BigInt operations and rounds a fractional micro-USD upward.
 
+**Deprecation note:** At this catalogue snapshot, OpenAI's official model pages label `gpt-4o` and `gpt-4o-mini` as deprecated. Their entries are retained only for existing Conclave configurations that still use those exact IDs. Do not choose them for new agents; replace or remove their catalogue entries when the provider's retirement schedule requires it.
+
 ## Accounting boundary
 
 These are standard text-token rates, not an invoice or a complete representation of every billing feature. The first implementation must reject unsupported pricing rather than silently assign zero. The catalogue version and both rates are copied into each reservation so later catalogue changes do not rewrite historical estimates.
