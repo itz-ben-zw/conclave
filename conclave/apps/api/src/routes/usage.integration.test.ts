@@ -1,7 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '../lib/db';
-import { markUsageReservationUnknown, reserveUsageReservation, settleUsageReservation, UsageBudgetExceededError } from '@conclave/db';
+import {
+  markUsageReservationUnknown,
+  reconcileUnknownUsageReservation,
+  reserveUsageReservation,
+  settleUsageReservation,
+  UsageBudgetExceededError,
+  UsageReservationNotFoundError,
+} from '@conclave/db';
 import { buildApp } from '../server';
 
 function sessionCookie(response: { headers: Record<string, unknown> }): string {
@@ -387,6 +394,51 @@ describe('usage budget API', () => {
     });
     expect(unknown.inputTokens).toBeNull();
     expect(unknown.outputTokens).toBeNull();
+
+    await expect(reconcileUnknownUsageReservation(prisma, {
+      userId: otherId,
+      attemptKey,
+      adjustmentKey: `wrong-owner-${suffix}`,
+      actualCostMicroUsd: 1_000n,
+      reason: 'Provider dashboard shows no matching charge',
+      evidence: 'Provider billing export row 2026-11-14-unknown',
+    })).rejects.toThrow(UsageReservationNotFoundError);
+
+    const reconciliationInput = {
+      userId: concurrentUserId,
+      attemptKey,
+      adjustmentKey: `reconcile-partial-${suffix}`,
+      actualCostMicroUsd: 1_000n,
+      reason: 'Provider billing export confirms a smaller actual charge',
+      evidence: 'Provider billing export row 2026-11-14-partial',
+    };
+    const reconciled = await reconcileUnknownUsageReservation(prisma, reconciliationInput);
+    expect(reconciled).toEqual({ status: 'reconciled', actualCostMicroUsd: 1_000n });
+    expect(await reconcileUnknownUsageReservation(prisma, reconciliationInput)).toEqual(reconciled);
+
+    const reconciledPeriod = await prisma.usageBudgetPeriod.findUniqueOrThrow({
+      where: { userId_periodStart: { userId: concurrentUserId, periodStart } },
+    });
+    expect(reconciledPeriod.reservedMicroUsd).toBe(30_000n);
+    expect(reconciledPeriod.spentMicroUsd).toBe(1_125n);
+    expect(reconciledPeriod.committedMicroUsd).toBe(31_125n);
+
+    const adjustment = await prisma.usageLedger.findUniqueOrThrow({
+      where: { adjustmentKey: reconciliationInput.adjustmentKey },
+    });
+    expect(adjustment).toMatchObject({
+      eventType: 'ADJUSTMENT',
+      usageStatus: 'manually_reconciled',
+      adjustmentReason: reconciliationInput.reason,
+      adjustmentEvidence: reconciliationInput.evidence,
+      actualCostMicroUsd: 1_000n,
+      reservedMicroUsd: 20_000n,
+    });
+    const originalReservation = await prisma.usageLedger.findUniqueOrThrow({
+      where: { entryKey: `${attemptKey}:reserved` },
+    });
+    expect(originalReservation.reservedMicroUsd).toBe(20_000n);
+    expect(originalReservation.eventType).toBe('RESERVED');
   });
 
   it('will not lower a monthly cap beneath already committed usage', async () => {
