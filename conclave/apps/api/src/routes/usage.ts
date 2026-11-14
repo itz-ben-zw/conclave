@@ -1,11 +1,24 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { listPricedModels, PRICING_CATALOG_VERSION } from '@conclave/shared';
-import { prisma } from '../lib/db';
+import {
+  prisma,
+  reconcileUnknownUsageReservation,
+  UsageAdjustmentConflictError,
+  UsageReservationNotFoundError,
+  UsageReservationNotUnknownError,
+} from '@conclave/db';
 
 const budgetBodySchema = z.object({
   // USD is represented as integer micro-USD to avoid floating-point money.
   monthlyLimitMicroUsd: z.string().regex(/^(0|[1-9][0-9]{0,17})$/),
+});
+
+const reconciliationBodySchema = z.object({
+  adjustmentKey: z.string().uuid(),
+  actualCostMicroUsd: z.string().regex(/^(0|[1-9][0-9]{0,17})$/),
+  reason: z.string().trim().min(5).max(500),
+  evidence: z.string().trim().min(5).max(2_000),
 });
 
 function currentUtcMonthStart(now = new Date()): Date {
@@ -28,6 +41,50 @@ function formatMicroUsdAsUsd(value: number): string {
 }
 
 export function registerUsageRoutes(app: FastifyInstance) {
+  app.post('/usage/attempts/:attemptKey/reconcile', async (req, reply) => {
+    const userId = (req.session as any)?.userId;
+    if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
+    withNoStore(reply);
+
+    const parsed = reconciliationBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: 'Provide an integer micro-USD amount, a unique adjustment key, a reason, and billing evidence',
+      });
+    }
+
+    const { attemptKey } = req.params as { attemptKey: string };
+    try {
+      const result = await reconcileUnknownUsageReservation(prisma, {
+        userId,
+        attemptKey,
+        adjustmentKey: parsed.data.adjustmentKey,
+        actualCostMicroUsd: BigInt(parsed.data.actualCostMicroUsd),
+        reason: parsed.data.reason,
+        evidence: parsed.data.evidence,
+      });
+      return reply.code(200).send({
+        status: result.status,
+        actualCostMicroUsd: result.actualCostMicroUsd.toString(),
+        adjustmentKey: parsed.data.adjustmentKey,
+      });
+    } catch (error) {
+      if (error instanceof UsageReservationNotFoundError) {
+        return reply.code(404).send({ error: 'Unknown usage reservation not found for this user' });
+      }
+      if (
+        error instanceof UsageReservationNotUnknownError ||
+        error instanceof UsageAdjustmentConflictError
+      ) {
+        return reply.code(409).send({ error: 'This usage attempt cannot be reconciled again' });
+      }
+      if (error instanceof RangeError || error instanceof TypeError) {
+        return reply.code(400).send({ error: 'Invalid reconciliation values' });
+      }
+      throw error;
+    }
+  });
+
   app.get('/usage/pricing', async (req, reply) => {
     const userId = (req.session as any)?.userId;
     if (!userId) return reply.code(401).send({ error: 'Not authenticated' });
@@ -189,6 +246,9 @@ export function registerUsageRoutes(app: FastifyInstance) {
         reservedMicroUsd: asMicroUsd(entry.reservedMicroUsd),
         actualCostMicroUsd: entry.actualCostMicroUsd?.toString() ?? null,
         usageStatus: entry.usageStatus,
+        adjustmentKey: entry.adjustmentKey,
+        adjustmentReason: entry.adjustmentReason,
+        adjustmentEvidence: entry.adjustmentEvidence,
         pricingCatalogVersion: entry.pricingCatalogVersion,
         createdAt: entry.createdAt.toISOString(),
       })),
@@ -231,6 +291,9 @@ export function registerUsageRoutes(app: FastifyInstance) {
         reservedMicroUsd: asMicroUsd(entry.reservedMicroUsd),
         actualCostMicroUsd: entry.actualCostMicroUsd?.toString() ?? null,
         usageStatus: entry.usageStatus,
+        adjustmentKey: entry.adjustmentKey,
+        adjustmentReason: entry.adjustmentReason,
+        adjustmentEvidence: entry.adjustmentEvidence,
         pricingCatalogVersion: entry.pricingCatalogVersion,
         periodStart: entry.periodStart.toISOString(),
         createdAt: entry.createdAt.toISOString(),
