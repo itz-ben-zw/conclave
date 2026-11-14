@@ -51,6 +51,11 @@ jobs:
         uses: pnpm/action-setup@v4
         with:
           version: 9.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
           cache: pnpm
           cache-dependency-path: conclave/pnpm-lock.yaml
 
