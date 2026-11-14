@@ -39,6 +39,27 @@ export class UsageBudgetExceededError extends Error {
   }
 }
 
+export class UsageReservationNotFoundError extends Error {
+  constructor() {
+    super('Usage reservation was not found for this owner');
+    this.name = 'UsageReservationNotFoundError';
+  }
+}
+
+export class UsageReservationNotUnknownError extends Error {
+  constructor() {
+    super('Only unknown provider reservations can be manually reconciled');
+    this.name = 'UsageReservationNotUnknownError';
+  }
+}
+
+export class UsageAdjustmentConflictError extends Error {
+  constructor() {
+    super('A different reconciliation already exists for this provider attempt');
+    this.name = 'UsageAdjustmentConflictError';
+  }
+}
+
 export function getUtcUsagePeriodStart(date = new Date()): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1, 0, 0, 0, 0));
 }
@@ -219,13 +240,13 @@ export async function settleUsageReservation(
     const existingSettlement = await tx.usageLedger.findFirst({
       where: {
         attemptKey,
-        eventType: { in: ['SETTLED', 'UNKNOWN'] },
+        eventType: { in: ['SETTLED', 'UNKNOWN', 'ADJUSTMENT'] },
       },
     });
     if (existingSettlement) {
-      return existingSettlement.eventType === 'SETTLED'
-        ? { status: 'settled' as const, actualCostMicroUsd: existingSettlement.actualCostMicroUsd ?? undefined }
-        : { status: 'unknown' as const };
+      return existingSettlement.eventType === 'UNKNOWN'
+        ? { status: 'unknown' as const }
+        : { status: 'settled' as const, actualCostMicroUsd: existingSettlement.actualCostMicroUsd ?? undefined };
     }
 
     const validInput = Number.isSafeInteger(usage?.inputTokens) && (usage?.inputTokens ?? -1) >= 0;
@@ -329,10 +350,156 @@ export async function settleUsageReservation(
         },
       });
       if (existingSettlement) {
-        return existingSettlement.eventType === 'SETTLED'
-          ? { status: 'settled' as const, actualCostMicroUsd: existingSettlement.actualCostMicroUsd ?? undefined }
-          : { status: 'unknown' as const };
+        return existingSettlement.eventType === 'UNKNOWN'
+          ? { status: 'unknown' as const }
+          : { status: 'settled' as const, actualCostMicroUsd: existingSettlement.actualCostMicroUsd ?? undefined };
       }
+    }
+    throw error;
+  }
+}
+
+export interface ReconcileUnknownUsageInput {
+  userId: string;
+  attemptKey: string;
+  adjustmentKey: string;
+  actualCostMicroUsd: bigint;
+  reason: string;
+  evidence: string;
+}
+
+/**
+ * Reconcile an unknown provider attempt after its owner has checked the
+ * provider's billing records. The original reservation is never edited:
+ * this appends an ADJUSTMENT event and updates only the period balance.
+ */
+export async function reconcileUnknownUsageReservation(
+  db: PrismaClient,
+  input: ReconcileUnknownUsageInput
+): Promise<{ status: 'reconciled'; actualCostMicroUsd: bigint }> {
+  if (!input.userId.trim()) throw new TypeError('userId is required');
+  if (!input.attemptKey.trim()) throw new TypeError('attemptKey is required');
+  if (!input.adjustmentKey.trim()) throw new TypeError('adjustmentKey is required');
+  if (input.actualCostMicroUsd < 0n) {
+    throw new RangeError('actualCostMicroUsd must be non-negative');
+  }
+  if (input.reason.trim().length < 5 || input.reason.length > 500) {
+    throw new RangeError('reason must contain between 5 and 500 characters');
+  }
+  if (input.evidence.trim().length < 5 || input.evidence.length > 2_000) {
+    throw new RangeError('evidence must contain between 5 and 2,000 characters');
+  }
+
+  const entryKey = `${input.attemptKey}:adjustment:${input.adjustmentKey}`;
+  const reconcile = () => withSerializableRetry(db, async (tx) => {
+    const existing = await tx.usageLedger.findUnique({
+      where: { adjustmentKey: input.adjustmentKey },
+    });
+    if (existing) {
+      if (
+        existing.userId !== input.userId ||
+        existing.attemptKey !== input.attemptKey ||
+        existing.actualCostMicroUsd !== input.actualCostMicroUsd
+      ) {
+        throw new UsageAdjustmentConflictError();
+      }
+      return {
+        status: 'reconciled' as const,
+        actualCostMicroUsd: existing.actualCostMicroUsd ?? 0n,
+      };
+    }
+
+    const reservation = await tx.usageLedger.findUnique({
+      where: { entryKey: `${input.attemptKey}:reserved` },
+    });
+    if (!reservation || reservation.userId !== input.userId) {
+      throw new UsageReservationNotFoundError();
+    }
+
+    const unknown = await tx.usageLedger.findFirst({
+      where: { attemptKey: input.attemptKey, eventType: 'UNKNOWN' },
+    });
+    if (!unknown) throw new UsageReservationNotUnknownError();
+
+    const terminal = await tx.usageLedger.findFirst({
+      where: {
+        attemptKey: input.attemptKey,
+        eventType: { in: ['SETTLED', 'ADJUSTMENT'] },
+      },
+    });
+    if (terminal) throw new UsageAdjustmentConflictError();
+
+    const updated = await tx.usageBudgetPeriod.updateMany({
+      where: {
+        userId: input.userId,
+        periodStart: reservation.periodStart,
+        reservedMicroUsd: { gte: reservation.reservedMicroUsd },
+        committedMicroUsd: { gte: reservation.reservedMicroUsd },
+      },
+      data: {
+        reservedMicroUsd: { decrement: reservation.reservedMicroUsd },
+        spentMicroUsd: { increment: input.actualCostMicroUsd },
+        committedMicroUsd: {
+          increment: input.actualCostMicroUsd - reservation.reservedMicroUsd,
+        },
+      },
+    });
+    if (updated.count !== 1) {
+      throw new Error('Usage period balance no longer matches the reservation');
+    }
+
+    await tx.usageLedger.create({
+      data: {
+        userId: input.userId,
+        periodStart: reservation.periodStart,
+        eventType: 'ADJUSTMENT',
+        entryKey,
+        reservationKey: input.attemptKey,
+        attemptKey: input.attemptKey,
+        adjustmentKey: input.adjustmentKey,
+        adjustmentReason: input.reason.trim(),
+        adjustmentEvidence: input.evidence.trim(),
+        provider: reservation.provider,
+        model: reservation.model,
+        roomId: reservation.roomId,
+        agentId: reservation.agentId,
+        agentRunId: reservation.agentRunId,
+        attempt: reservation.attempt,
+        pricingCatalogVersion: reservation.pricingCatalogVersion,
+        inputRateMicroUsdPerMillion: reservation.inputRateMicroUsdPerMillion,
+        outputRateMicroUsdPerMillion: reservation.outputRateMicroUsdPerMillion,
+        estimatedCostMicroUsd: reservation.estimatedCostMicroUsd,
+        reservedMicroUsd: reservation.reservedMicroUsd,
+        actualCostMicroUsd: input.actualCostMicroUsd,
+        usageStatus: 'manually_reconciled',
+      },
+    });
+
+    return {
+      status: 'reconciled' as const,
+      actualCostMicroUsd: input.actualCostMicroUsd,
+    };
+  });
+
+  try {
+    return await reconcile();
+  } catch (error) {
+    if (isPrismaError(error, 'P2002')) {
+      const existing = await db.usageLedger.findUnique({
+        where: { adjustmentKey: input.adjustmentKey },
+      });
+      if (
+        existing &&
+        existing.userId === input.userId &&
+        existing.attemptKey === input.attemptKey &&
+        existing.actualCostMicroUsd === input.actualCostMicroUsd
+      ) {
+        return {
+          status: 'reconciled' as const,
+          actualCostMicroUsd: existing.actualCostMicroUsd ?? 0n,
+        };
+      }
+      if (existing) throw new UsageAdjustmentConflictError();
     }
     throw error;
   }
