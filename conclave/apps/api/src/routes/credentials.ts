@@ -1,5 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import {
+  ProviderNameSchema,
+  encryptProviderCredential,
+  loadCredentialEncryptionKey,
+} from '@conclave/shared';
 import { prisma } from '../lib/db';
 
 const credentialBodySchema = z.object({
