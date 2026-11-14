@@ -10,7 +10,7 @@ Generate 32 cryptographically random bytes and encode them as base64:
 node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 ```
 
-Set the output as `CONCLAVE_CREDENTIALS_KEY` in the API and worker environments. Do not commit the value, put it in the database, or expose it to browser code. Use your deployment platform's secret manager. Keep a protected backup: losing this key makes existing encrypted credentials unrecoverable.
+Set the output as `CONCLAVE_CREDENTIALS_KEY` in the API and worker environments. Both processes validate the key at startup and refuse to start if it is missing, malformed, or not exactly 32 bytes after base64 decoding. Do not commit the value, put it in the database, or expose it to browser code. Use your deployment platform's secret manager. Keep a protected backup: losing this key makes existing encrypted credentials unrecoverable.
 
 ## Encryption format
 
