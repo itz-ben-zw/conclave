@@ -16,6 +16,7 @@ on:
     branches:
       - main
       - master
+      - 'phase-2/**'
 
 jobs:
   verify:
@@ -50,11 +51,6 @@ jobs:
         uses: pnpm/action-setup@v4
         with:
           version: 9.15.0
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
           cache: pnpm
           cache-dependency-path: conclave/pnpm-lock.yaml
 
@@ -70,7 +66,7 @@ jobs:
       - name: Smoke-test PostgreSQL models and relations
         run: pnpm --filter @conclave/api exec tsx ../../scripts/db-smoke.ts
 
-      - name: Run PostgreSQL authentication integration tests
+      - name: Run PostgreSQL API integration tests
         run: pnpm --filter @conclave/api test:integration
 
       - name: Run tests
