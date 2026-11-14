@@ -25,6 +25,9 @@ model User {
   credentials ProviderCredential[]
   roomMembers RoomMember[]
   memoryPermissions MemoryPermission[]
+  usageBudget UsageBudget?
+  usagePeriods UsageBudgetPeriod[]
+  usageLedger UsageLedger[]
 }
 
 model Account {
@@ -266,7 +269,7 @@ model MemoryPermission {
   createdAt DateTime @default(now())
 
   agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
-  user  User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([agentId])
   @@index([userId])
@@ -294,4 +297,67 @@ model RoomRun {
   @@index([status])
   @@index([lockOwner])
   @@unique([roomId])
+}
+
+model UsageBudget {
+  id                    String   @id @default(uuid())
+  userId                String   @unique
+  monthlyLimitMicroUsd  BigInt
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UsageBudgetPeriod {
+  id                 String   @id @default(uuid())
+  userId             String
+  periodStart        DateTime
+  committedMicroUsd  BigInt   @default(0)
+  reservedMicroUsd   BigInt   @default(0)
+  spentMicroUsd      BigInt   @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodStart])
+  @@index([periodStart])
+}
+
+model UsageLedger {
+  id                         String   @id @default(uuid())
+  userId                     String
+  periodStart                DateTime
+  eventType                  String
+  entryKey                   String   @unique
+  reservationKey             String
+  attemptKey                 String
+  provider                   String
+  model                      String
+  roomId                     String
+  agentId                    String
+  agentRunId                 String
+  attempt                    Int
+  providerRequestId           String?
+  inputTokens                 Int?
+  outputTokens                Int?
+  totalTokens                 Int?
+  latencyMs                  Int?
+  pricingCatalogVersion      String?
+  inputRateMicroUsdPerMillion BigInt?
+  outputRateMicroUsdPerMillion BigInt?
+  estimatedCostMicroUsd      BigInt?
+  reservedMicroUsd            BigInt   @default(0)
+  actualCostMicroUsd         BigInt?
+  usageStatus                String   @default("unknown")
+  createdAt                  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, periodStart])
+  @@index([roomId])
+  @@index([agentRunId])
+  @@index([reservationKey])
+  @@index([attemptKey])
 }
