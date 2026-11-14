@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { ProviderNameSchema } from '@conclave/shared';
+import { ProviderNameSchema, encryptProviderCredential, loadCredentialEncryptionKey } from '@conclave/shared';
 import { prisma } from '../lib/db';
 import {
   encryptProviderCredential,
