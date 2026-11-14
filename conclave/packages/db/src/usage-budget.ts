@@ -314,5 +314,12 @@ export async function markUsageReservationUnknown(
   attemptKey: string,
   latencyMs?: number
 ): Promise<void> {
+  const reservation = await db.usageLedger.findUnique({
+    where: { entryKey: `${attemptKey}:reserved` },
+  });
+  // A crash can occur after claiming an attempt but before the reservation is
+  // committed. There is no provider spend to account for in that case.
+  if (!reservation) return;
+
   await settleUsageReservation(db, attemptKey, latencyMs === undefined ? null : { latencyMs });
 }
