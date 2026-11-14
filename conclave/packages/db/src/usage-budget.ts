@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 
 export interface UsageReservationInput {
   userId: string;
@@ -50,15 +50,13 @@ function isPrismaError(error: unknown, code: string): boolean {
 
 async function withSerializableRetry<T>(
   db: PrismaClient,
-  work: Parameters<PrismaClient['$transaction']>[0] extends (tx: infer Tx) => Promise<unknown>
-    ? (tx: Tx) => Promise<T>
-    : never
+  work: (tx: Prisma.TransactionClient) => Promise<T>
 ): Promise<T> {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
       // PostgreSQL may abort one side of a serializable write race. Retry the
       // transaction, never the provider request, so reservations stay atomic.
-      return await (db.$transaction as any)(work, { isolationLevel: 'Serializable' }) as T;
+      return await db.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
       if (!isPrismaError(error, 'P2034') || attempt === 3) throw error;
     }
@@ -104,7 +102,7 @@ export async function reserveUsageReservation(
   const periodStart = getUtcUsagePeriodStart();
   const entryKey = `${input.attemptKey}:reserved`;
 
-  const reserve = async () => withSerializableRetry(db, async (tx: any) => {
+  const reserve = async () => withSerializableRetry(db, async (tx) => {
     const existing = await tx.usageLedger.findUnique({ where: { entryKey } });
     if (existing) {
       return {
