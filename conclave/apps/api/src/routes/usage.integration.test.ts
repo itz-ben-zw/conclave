@@ -79,6 +79,36 @@ describe('usage budget API', () => {
     expect(unconfigured.headers['cache-control']).toBe('no-store');
   });
 
+  it('returns the versioned supported model pricing catalogue without exposing implementation secrets', async () => {
+    const response = await app!.inject({
+      method: 'GET',
+      url: '/api/v1/usage/pricing',
+      headers: { cookie: ownerCookie },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json()).toMatchObject({
+      catalogVersion: '2026-11-14',
+      currency: 'USD',
+      unit: 'per 1,000,000 text tokens',
+    });
+    expect(response.json().models).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        provider: 'openai',
+        model: 'gpt-4o',
+        inputUsdPerMillion: '2.5',
+        outputUsdPerMillion: '10',
+      }),
+      expect.objectContaining({
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
+        inputUsdPerMillion: '0.3',
+        outputUsdPerMillion: '2.5',
+      }),
+    ]));
+  });
+
   it('validates integer micro-USD and stores the cap per user', async () => {
     const server = app!;
     const invalid = await server.inject({
