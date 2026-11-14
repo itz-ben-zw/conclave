@@ -38,4 +38,4 @@ All routes require the user's authenticated session and send `Cache-Control: no-
 - Automated pricing catalogue review/refresh and alerting before rates change.
 - UI for setting limits, showing estimate/actual/unknown states, and explaining why a request was blocked.
 
-Unknown reservations must not be cleared merely to make the balance look better. Keep the source evidence and add an auditable adjustment event when reconciliation is implemented.
+Unknown reservations must not be cleared merely to make the balance look better. Use the reconciliation endpoint only after checking the provider's billing records, retain the referenced evidence, and keep the original reservation and unknown events intact.
