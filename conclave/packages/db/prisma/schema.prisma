@@ -28,6 +28,21 @@ model User {
   usageBudget UsageBudget?
   usagePeriods UsageBudgetPeriod[]
   usageLedger UsageLedger[]
+  memorySettings UserMemorySettings?
+}
+
+model UserMemorySettings {
+  id                    String   @id @default(uuid())
+  userId                String   @unique
+  memoriesEnabled       Boolean  @default(true)
+  autoCaptureEnabled    Boolean  @default(false)
+  maxPromptMemories     Int      @default(8)
+  maxPromptCharacters   Int      @default(4000)
+  defaultRetentionDays  Int?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Account {
@@ -182,7 +197,11 @@ model AgentMemory {
   confidence Float   @default(0.8)
   source    String   @default("manual")
   expiresAt DateTime?
-  createdAt DateTime @default(now())
+  kind        String   @default("context")
+  importance  Float    @default(0.5)
+  lastUsedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
 
@@ -197,7 +216,11 @@ model UserMemory {
   source     String   @default("manual")
   visibility String   @default("agents")
   expiresAt  DateTime?
-  createdAt  DateTime @default(now())
+  kind        String   @default("context")
+  importance  Float    @default(0.5)
+  lastUsedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -212,7 +235,11 @@ model RoomMemory {
   confidence Float    @default(0.8)
   source     String   @default("manual")
   expiresAt  DateTime?
-  createdAt  DateTime @default(now())
+  kind        String   @default("context")
+  importance  Float    @default(0.5)
+  lastUsedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
 
