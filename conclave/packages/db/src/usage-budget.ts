@@ -48,6 +48,24 @@ function isPrismaError(error: unknown, code: string): boolean {
     'code' in error && (error as { code?: unknown }).code === code;
 }
 
+async function withSerializableRetry<T>(
+  db: PrismaClient,
+  work: Parameters<PrismaClient['$transaction']>[0] extends (tx: infer Tx) => Promise<unknown>
+    ? (tx: Tx) => Promise<T>
+    : never
+): Promise<T> {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      // PostgreSQL may abort one side of a serializable write race. Retry the
+      // transaction, never the provider request, so reservations stay atomic.
+      return await (db.$transaction as any)(work, { isolationLevel: 'Serializable' }) as T;
+    } catch (error) {
+      if (!isPrismaError(error, 'P2034') || attempt === 3) throw error;
+    }
+  }
+  throw new Error('Serializable database transaction exhausted its retry limit');
+}
+
 function calculateCostAtSnapshot(
   inputTokens: number,
   outputTokens: number,
@@ -86,7 +104,7 @@ export async function reserveUsageReservation(
   const periodStart = getUtcUsagePeriodStart();
   const entryKey = `${input.attemptKey}:reserved`;
 
-  const reserve = async () => db.$transaction(async (tx) => {
+  const reserve = async () => withSerializableRetry(db, async (tx: any) => {
     const existing = await tx.usageLedger.findUnique({ where: { entryKey } });
     if (existing) {
       return {
@@ -156,7 +174,7 @@ export async function reserveUsageReservation(
       periodStart,
       reservedMicroUsd: input.estimatedCostMicroUsd,
     };
-  }, { isolationLevel: 'Serializable' });
+  });
 
   try {
     return await reserve();
@@ -186,7 +204,7 @@ export async function settleUsageReservation(
   attemptKey: string,
   usage: ProviderUsageResult | null
 ): Promise<{ status: 'settled' | 'unknown'; actualCostMicroUsd?: bigint }> {
-  return db.$transaction(async (tx) => {
+  return withSerializableRetry(db, async (tx: any) => {
     const reservation = await tx.usageLedger.findUnique({
       where: { entryKey: `${attemptKey}:reserved` },
     });
@@ -290,7 +308,7 @@ export async function settleUsageReservation(
     });
 
     return { status: 'settled' as const, actualCostMicroUsd };
-  }, { isolationLevel: 'Serializable' });
+  });
 }
 
 export async function markUsageReservationUnknown(
