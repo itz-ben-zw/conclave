@@ -72,23 +72,35 @@ export function registerUsageRoutes(app: FastifyInstance) {
     const monthlyLimitMicroUsd = BigInt(parsed.data.monthlyLimitMicroUsd);
     const periodStart = currentUtcMonthStart();
 
-    const result = await prisma.$transaction(async (tx) => {
-      const period = await tx.usageBudgetPeriod.findUnique({
-        where: { userId_periodStart: { userId, periodStart } },
-        select: { committedMicroUsd: true },
-      });
+    let result: Awaited<ReturnType<typeof prisma.$transaction>> | undefined;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        result = await prisma.$transaction(async (tx) => {
+          const period = await tx.usageBudgetPeriod.findUnique({
+            where: { userId_periodStart: { userId, periodStart } },
+            select: { committedMicroUsd: true },
+          });
 
-      if (period && period.committedMicroUsd > monthlyLimitMicroUsd) {
-        return { accepted: false as const };
+          if (period && period.committedMicroUsd > monthlyLimitMicroUsd) {
+            return { accepted: false as const };
+          }
+
+          const budget = await tx.usageBudget.upsert({
+            where: { userId },
+            create: { userId, monthlyLimitMicroUsd },
+            update: { monthlyLimitMicroUsd },
+          });
+          return { accepted: true as const, budget };
+        }, { isolationLevel: 'Serializable' });
+        break;
+      } catch (error) {
+        const serializationConflict =
+          typeof error === 'object' && error !== null &&
+          'code' in error && (error as { code?: unknown }).code === 'P2034';
+        if (!serializationConflict || attempt === 3) throw error;
       }
-
-      const budget = await tx.usageBudget.upsert({
-        where: { userId },
-        create: { userId, monthlyLimitMicroUsd },
-        update: { monthlyLimitMicroUsd },
-      });
-      return { accepted: true as const, budget };
-    }, { isolationLevel: 'Serializable' });
+    }
+    if (!result) throw new Error('Could not update usage budget after transaction retries');
 
     if (!result.accepted) {
       return reply.code(409).send({
