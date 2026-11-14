@@ -9,6 +9,11 @@ import {
   type ProviderName,
   type GenerateResponse,
 } from '@conclave/shared';
+import {
+  markProviderAttemptUnknown,
+  reserveProviderAttempt,
+  settleProviderAttempt,
+} from './usage-budget';
 
 export interface OrchestrationResult {
   spoke: boolean;
@@ -333,6 +338,16 @@ export async function runOrchestrationCycle(
 
   // Reconcile a turn whose message exists even if its run record was left
   // running by an older worker version or an interrupted deployment.
+  const settleResponseUsage = async (run: NonNullable<typeof agentRun>, response: GenerateResponse) => {
+    await settleProviderAttempt(`${run.id}:${run.attemptCount}`, response.tokenUsage
+      ? {
+          ...response.tokenUsage,
+          latencyMs: response.latencyMs,
+          providerRequestId: response.providerRequestId,
+        }
+      : null);
+  };
+
   const persistedMessage = await prisma.message.findUnique({
     where: { idempotencyKey },
   });
@@ -380,6 +395,7 @@ export async function runOrchestrationCycle(
         await markAgentRunFailed(agentRun.id, 'Stored provider response is invalid');
         return { spoke: false, reason: 'stored provider response is invalid' };
       }
+      await settleResponseUsage(agentRun, storedResponse);
       await persistProviderResponse(storedResponse);
       return { spoke: true, agentName: agent.name };
     }
@@ -404,6 +420,7 @@ export async function runOrchestrationCycle(
     if (agentRun.providerResponseReceivedAt && responseMatchesCurrentGeneration(agentRun)) {
       const storedResponse = parseStoredProviderResponse(agentRun.providerResponse);
       if (storedResponse) {
+        await settleResponseUsage(agentRun, storedResponse);
         await persistProviderResponse(storedResponse);
         return { spoke: true, agentName: agent.name };
       }
@@ -561,6 +578,7 @@ export async function runOrchestrationCycle(
       const storedResponse = parseStoredProviderResponse(latest.providerResponse);
       if (storedResponse) {
         agentRun = latest;
+        await settleResponseUsage(latest, storedResponse);
         await persistProviderResponse(storedResponse);
         return { spoke: true, agentName: agent.name };
       }
@@ -570,6 +588,31 @@ export async function runOrchestrationCycle(
 
   agentRun = await prisma.agentRun.findUnique({ where: { id: agentRun.id } });
   if (!agentRun) throw new Error('AgentRun disappeared after claiming provider attempt');
+
+  const providerAttemptKey = `${agentRun.id}:${agentRun.attemptCount}`;
+  let reservationCreated = false;
+  try {
+    const estimate = await provider.estimateUsage({
+      ...providerRequest,
+      idempotencyKey: providerIdempotencyKey,
+    });
+    await reserveProviderAttempt({
+      userId: room.ownerId,
+      provider: providerName,
+      model: agent.model,
+      roomId: room.id,
+      agentId: agent.id,
+      agentRunId: agentRun.id,
+      attempt: agentRun.attemptCount,
+      attemptKey: providerAttemptKey,
+      estimatedInputTokens: estimate.estimatedInputTokens,
+      estimatedOutputTokens: estimate.estimatedOutputTokens,
+    });
+    reservationCreated = true;
+  } catch (error) {
+    await markAgentRunFailed(agentRun.id, getErrorMessage(error));
+    throw error;
+  }
 
   let providerResponseReceived = false;
   try {
@@ -596,6 +639,7 @@ export async function runOrchestrationCycle(
     }
     providerResponseReceived = true;
 
+    await settleResponseUsage(agentRun, response);
     await persistProviderResponse(response);
 
     return { spoke: true, agentName: agent.name };
@@ -604,6 +648,13 @@ export async function runOrchestrationCycle(
     // response already received but not committed remains recoverable.
     if (!providerResponseReceived) {
       const message = getErrorMessage(error);
+      if (reservationCreated) {
+        try {
+          await markProviderAttemptUnknown(providerAttemptKey);
+        } catch (usageError) {
+          console.error('Could not preserve the unknown provider reservation:', usageError);
+        }
+      }
       try {
         if (isRetryableProviderError(error) && agentRun.attemptCount < MAX_PROVIDER_ATTEMPTS) {
           await markAgentRunRetrying(agentRun.id, agentRun.attemptCount, message);
