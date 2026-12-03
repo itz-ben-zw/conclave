@@ -9,12 +9,15 @@ import {
 
 describe('versioned model pricing', () => {
   it('exposes an explicit version and only approved model entries', () => {
-    expect(PRICING_CATALOG_VERSION).toBe('2026-11-14');
+    expect(PRICING_CATALOG_VERSION).toBe('2026-12-03');
     expect(listPricedModels().length).toBeGreaterThanOrEqual(4);
   });
 
   it('looks up exact provider and model pairs', () => {
     expect(getModelPricing('openai', 'gpt-4o').inputRateMicroUsdPerMillion).toBe(2_500_000);
+    expect(getModelPricing('openai', 'gpt-5').inputRateMicroUsdPerMillion).toBe(1_250_000);
+    expect(getModelPricing('openai', 'gpt-5-mini').outputRateMicroUsdPerMillion).toBe(2_000_000);
+    expect(getModelPricing('openai', 'gpt-5-nano').outputRateMicroUsdPerMillion).toBe(400_000);
     expect(() => getModelPricing('gemini', 'gpt-4o')).toThrow(UnknownModelPricingError);
     expect(() => getModelPricing('openai', 'gpt-4o-unknown')).toThrow(UnknownModelPricingError);
   });
