@@ -97,7 +97,7 @@ describe('usage budget API', () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.json()).toMatchObject({
-      catalogVersion: '2026-11-14',
+      catalogVersion: '2026-12-03',
       currency: 'USD',
       unit: 'per 1,000,000 text tokens',
     });
