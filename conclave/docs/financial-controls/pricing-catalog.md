@@ -1,11 +1,14 @@
 # Versioned model pricing catalogue
 
-Current catalogue version: `2026-11-14`.
+Current catalogue version: `2026-12-03`.
 
 The initial catalogue covers standard text input/output token rates for a deliberately small set of exact model IDs. It does not assume that an unknown alias, preview model, regional endpoint, batch request, cached prompt, tool call, image, audio request, or third-party-hosted model has the same price.
 
 | Provider / model | Input per 1M tokens | Output per 1M tokens | Source |
 | --- | ---: | ---: | --- |
+| OpenAI `gpt-5` | $1.25 | $10.00 | [Official API pricing](https://developers.openai.com/api/docs/pricing) |
+| OpenAI `gpt-5-mini` | $0.25 | $2.00 | [Official API pricing](https://developers.openai.com/api/docs/pricing) |
+| OpenAI `gpt-5-nano` | $0.05 | $0.40 | [Official API pricing](https://developers.openai.com/api/docs/pricing) |
 | OpenAI `gpt-4o` | $2.50 | $10.00 | [Official model pricing](https://developers.openai.com/api/docs/models/gpt-4o) |
 | OpenAI `gpt-4o-mini` | $0.15 | $0.60 | [Official model pricing](https://developers.openai.com/api/docs/models/gpt-4o-mini) |
 | Gemini `gemini-2.5-flash` | $0.30 | $2.50 | [Official Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) |
@@ -13,7 +16,7 @@ The initial catalogue covers standard text input/output token rates for a delibe
 
 All rates are represented in code as integer micro-USD per million tokens. Cost arithmetic uses integer/BigInt operations and rounds a fractional micro-USD upward.
 
-**Deprecation note:** At this catalogue snapshot, OpenAI's official model pages label `gpt-4o` and `gpt-4o-mini` as deprecated. Their entries are retained only for existing Conclave configurations that still use those exact IDs. Do not choose them for new agents; replace or remove their catalogue entries when the provider's retirement schedule requires it.
+**Deprecation note:** At this catalogue snapshot, OpenAI labels `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-4o`, and `gpt-4o-mini` as deprecated. Their standard rates are retained for existing Conclave configurations that still use those exact IDs. Do not choose deprecated models for new agents; add a current exact model ID only after verifying its standard text rates from the official pricing page.
 
 ## Accounting boundary
 
