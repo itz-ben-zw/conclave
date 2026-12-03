@@ -5,7 +5,7 @@
  * intentionally unsupported: callers must not interpret missing pricing as
  * free usage. Update the version whenever a rate or supported model changes.
  */
-export const PRICING_CATALOG_VERSION = '2026-11-14';
+export const PRICING_CATALOG_VERSION = '2026-12-03';
 
 export type BillableProvider = 'openai' | 'gemini' | 'anthropic';
 
@@ -18,6 +18,27 @@ export interface ModelPricing {
 }
 
 const catalog: readonly ModelPricing[] = [
+  {
+    provider: 'openai',
+    model: 'gpt-5',
+    inputRateMicroUsdPerMillion: 1_250_000,
+    outputRateMicroUsdPerMillion: 10_000_000,
+    sourceUrl: 'https://developers.openai.com/api/docs/pricing',
+  },
+  {
+    provider: 'openai',
+    model: 'gpt-5-mini',
+    inputRateMicroUsdPerMillion: 250_000,
+    outputRateMicroUsdPerMillion: 2_000_000,
+    sourceUrl: 'https://developers.openai.com/api/docs/pricing',
+  },
+  {
+    provider: 'openai',
+    model: 'gpt-5-nano',
+    inputRateMicroUsdPerMillion: 50_000,
+    outputRateMicroUsdPerMillion: 400_000,
+    sourceUrl: 'https://developers.openai.com/api/docs/pricing',
+  },
   {
     provider: 'openai',
     model: 'gpt-4o',
