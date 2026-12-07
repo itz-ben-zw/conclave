@@ -18,7 +18,7 @@ export default function AgentsPage() {
   const [agents, setAgents] = React.useState<Agent[]>([]);
   const [name, setName] = React.useState('');
   const [provider, setProvider] = React.useState<Agent['provider']>('openai');
-  const [model, setModel] = React.useState('gpt-4o-mini');
+  const [model, setModel] = React.useState('gpt-5.4-mini');
   const [systemPrompt, setSystemPrompt] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
@@ -38,9 +38,9 @@ export default function AgentsPage() {
 
   function changeProvider(value: Agent['provider']) {
     setProvider(value);
-    if (value === 'openai') setModel('gpt-4o-mini');
+    if (value === 'openai') setModel('gpt-5.4-mini');
     if (value === 'gemini') setModel('gemini-2.5-flash');
-    if (value === 'anthropic') setModel('claude-sonnet-4-5');
+    if (value === 'anthropic') setModel('claude-sonnet-5-5');
   }
 
   async function handleCreate(event: React.FormEvent<HTMLFormElement>) {

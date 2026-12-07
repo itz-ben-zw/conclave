@@ -112,6 +112,34 @@ export async function signOut() {
   return apiRequest('/auth/sign-out', { method: 'POST' });
 }
 
+export type ProviderName = 'openai' | 'gemini' | 'anthropic';
+
+export type ProviderCredentialMetadata = {
+  provider: ProviderName;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export async function getProviderCredentials(): Promise<{ credentials: ProviderCredentialMetadata[] }> {
+  return apiRequest('/credentials');
+}
+
+export async function saveProviderCredential(
+  provider: ProviderName,
+  apiKey: string
+): Promise<{ credential: ProviderCredentialMetadata }> {
+  return apiRequest(`/credentials/${provider}`, {
+    method: 'PUT',
+    body: JSON.stringify({ apiKey }),
+  });
+}
+
+export async function deleteProviderCredential(
+  provider: ProviderName
+): Promise<{ ok: boolean; deleted: boolean }> {
+  return apiRequest(`/credentials/${provider}`, { method: 'DELETE' });
+}
+
 export async function getAgents() {
   return apiRequest('/agents');
 }
