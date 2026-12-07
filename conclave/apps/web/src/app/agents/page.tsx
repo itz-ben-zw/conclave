@@ -1,5 +1,7 @@
 'use client';
 
+import { AppShell } from '@/components/app-shell';
+
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -106,7 +108,8 @@ export default function AgentsPage() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl space-y-8 px-6 py-8">
+    <AppShell active="agents" title="Agents">
+      <main className="w-full">
       <header className="flex items-center justify-between">
         <div>
           <Link href="/" className="text-sm font-semibold text-blue-600">← Conclave</Link>
@@ -188,5 +191,6 @@ export default function AgentsPage() {
         )}
       </section>
     </main>
+    </AppShell>
   );
 }
