@@ -41,7 +41,7 @@ Run these commands from the inner `conclave/` project directory:
    - `CONCLAVE_CREDENTIALS_KEY`: a base64-encoded 32-byte key generated with the command in `.env.example`. The API and worker refuse to start without a valid key.
    - `FRONTEND_URL=http://localhost:3000`.
    - `NEXT_PUBLIC_API_URL=http://localhost:3001`.
-   - Provider API keys are saved per user through the authenticated credentials API. Do not put real provider keys in shared server environment variables.
+   - Do not put users' provider API keys in shared server environment variables. Users add their keys after signing in at **Settings → Provider keys** (`/settings/providers`).
 
 4. Generate the Prisma client and create/update the development schema:
 
@@ -86,13 +86,23 @@ The API integration tests require a reachable PostgreSQL database. CI provisions
 - Round-robin agent scheduling.
 - OpenAI, Gemini and Anthropic provider adapters.
 - Per-user provider credentials encrypted at rest with AES-256-GCM; API and worker use owner-scoped credentials.
+- Provider-key settings UI to save, replace, and remove credentials without returning saved secrets to the browser.
 - Persistent agent-private, user and room-shared memories with management UI.
 - Memory expiry, source and confidence metadata.
 - Persisted room events delivered over SSE, with deterministic keyset pagination and reconnect handling.
 - Worker room leases, run-generation fencing and durable journaling of successful provider responses before message persistence.
 - Per-user monthly usage budgets with preflight reservations, append-only provider-attempt accounting, and owner-scoped reconciliation for uncertain charges.
+- Usage settings UI for monthly budget configuration, current-month balances, and recent provider attempts.
 - A versioned exact-model text-token pricing catalogue, integer micro-USD accounting, and fail-closed handling for unknown models.
+- New-agent defaults currently use OpenAI `gpt-5.4-mini`, Gemini `gemini-2.5-flash`, and Anthropic `claude-sonnet-5-5`.
 - Bounded provider retries for transient rate-limit, server and network failures, with up to three attempts and 5s/15s backoff.
+
+## Web settings
+
+After signing in:
+
+- **Provider keys:** `/settings/providers`. Save, replace, or remove your own OpenAI, Gemini, and Anthropic API keys. Keys are encrypted server-side and never displayed again after saving.
+- **Usage & budget:** `/settings/usage`. Set a monthly USD budget and review reported spend, reservations, committed estimates, remaining estimate, and recent provider attempts.
 
 ## Usage and provider APIs
 
@@ -112,14 +122,13 @@ All of these routes require an authenticated session.
 
 ## Important limitations
 
-- The credential and usage APIs are implemented, but a dedicated web settings interface for managing provider keys and monthly budgets is still outstanding.
 - Google OAuth, email verification and password recovery are not implemented.
 - API requests are limited to 120 per minute per authenticated user or unauthenticated IP. Both the API limiter and authentication throttling are process-local; multi-instance production deployments need a shared Redis-backed limiter.
 - Memory management UI is manual. Automatic memory extraction and semantic/vector search are not implemented.
 - Provider-response journaling narrows the duplicate-billing recovery gap, but cannot guarantee exactly-once provider billing. A crash or database failure before the response journal commits can still result in another provider call. Provider-specific idempotency guarantees must be assessed separately.
 - Usage budgets enforce Conclave's preflight cost estimates, not provider-side hard spending limits or exact invoice totals. Tokenization, hidden overhead, pricing changes, and unrepresented billing dimensions can cause provider invoices to differ.
 - The database is currently managed with `prisma db push`. A reviewed migration baseline is required before production deployment.
-- Per-user quotas beyond the monthly AI usage budget, production monitoring, backups, migration review, and deployment hardening remain outstanding.
+- Production monitoring, backups, migration review, deployment hardening, and recovery runbooks remain outstanding.
 - PostgreSQL-backed CI tests do not replace load, multi-worker stress, browser, accessibility or production recovery testing.
 
 Do not deploy this branch to production until the remaining security, migration, runtime and operational work has been completed.
