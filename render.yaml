@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: conclave-api-preview
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: design/apple-inspired-chat-workspace
+    rootDir: conclave
+    buildCommand: corepack enable && corepack prepare pnpm@9.15.0 --activate && pnpm install --frozen-lockfile && pnpm db:generate && pnpm --filter @conclave/api build && pnpm --filter @conclave/worker build
+    startCommand: node scripts/start-preview.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: conclave-preview-db
+          property: connectionString
+      - key: FRONTEND_URL
+        value: https://conclave-web-preview.onrender.com
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: CONCLAVE_CREDENTIALS_KEY
+        generateValue: true
+      - key: TRUST_PROXY
+        value: "true"
+      - key: NODE_ENV
+        value: production
+
+  - type: web
+    name: conclave-web-preview
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: design/apple-inspired-chat-workspace
+    rootDir: conclave
+    buildCommand: corepack enable && corepack prepare pnpm@9.15.0 --activate && pnpm install --frozen-lockfile && pnpm --filter @conclave/web build
+    startCommand: pnpm --filter @conclave/web start
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        value: https://conclave-api-preview.onrender.com
+      - key: NODE_ENV
+        value: production
+
+databases:
+  - name: conclave-preview-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "17"
+    databaseName: conclave_preview
