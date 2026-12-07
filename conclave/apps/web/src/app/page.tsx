@@ -54,11 +54,13 @@ export default function Home() {
           Sign out
         </button>
       </div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <p className="text-gray-600">Multi-agent AI social and collaboration platform</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Link href="/agents" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Manage agents</Link>
           <Link href="/memory" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Memory</Link>
+          <Link href="/settings/providers" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Provider keys</Link>
+          <Link href="/settings/usage" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Usage &amp; budget</Link>
         </div>
       </div>
 
