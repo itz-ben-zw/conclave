@@ -14,6 +14,8 @@ describe('versioned model pricing', () => {
   });
 
   it('looks up exact provider and model pairs', () => {
+    expect(getModelPricing('openai', 'gpt-5.4-mini').inputRateMicroUsdPerMillion).toBe(750_000);
+    expect(getModelPricing('openai', 'gpt-5.4-mini').outputRateMicroUsdPerMillion).toBe(4_500_000);
     expect(getModelPricing('openai', 'gpt-4o').inputRateMicroUsdPerMillion).toBe(2_500_000);
     expect(getModelPricing('openai', 'gpt-5').inputRateMicroUsdPerMillion).toBe(1_250_000);
     expect(getModelPricing('openai', 'gpt-5-mini').outputRateMicroUsdPerMillion).toBe(2_000_000);

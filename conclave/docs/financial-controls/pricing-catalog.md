@@ -6,6 +6,7 @@ The catalogue covers standard text input/output token rates for a deliberately s
 
 | Provider / model | Input per 1M tokens | Output per 1M tokens | Source |
 | --- | ---: | ---: | --- |
+| OpenAI `gpt-5.4-mini` | $0.75 | $4.50 | [Official API pricing](https://developers.openai.com/api/docs/pricing) |
 | OpenAI `gpt-5` | $1.25 | $10.00 | [Official API pricing](https://developers.openai.com/api/docs/pricing) |
 | OpenAI `gpt-5-mini` | $0.25 | $2.00 | [Official API pricing](https://developers.openai.com/api/docs/pricing) |
 | OpenAI `gpt-5-nano` | $0.05 | $0.40 | [Official API pricing](https://developers.openai.com/api/docs/pricing) |
@@ -17,7 +18,7 @@ The catalogue covers standard text input/output token rates for a deliberately s
 
 All rates are represented in code as integer micro-USD per million tokens. Cost arithmetic uses integer/BigInt operations and rounds a fractional micro-USD upward.
 
-**Deprecation note:** The OpenAI entries include older exact IDs retained for existing configurations; check the provider's current lifecycle before creating new agents. Anthropic retired the `claude-sonnet-4-5` alias on its API on 2026-11-30. Use a supported ID such as `claude-sonnet-4-6` or `claude-sonnet-5-5` instead. See [Anthropic's retirement notice](https://claude.com/changelog/claude-sonnet-4-5-retired) and [model ID/versioning documentation](https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions).
+**Deprecation note:** The GPT-5, GPT-5 mini, and GPT-5 nano IDs in this catalogue have a scheduled API shutdown on 2026-12-11. GPT-4o and GPT-4o mini have a scheduled shutdown on 2027-01-14. They are retained for existing configurations only. Use `gpt-5.4-mini` for new OpenAI agents. See [OpenAI's official deprecation schedule](https://developers.openai.com/api/docs/deprecations). Anthropic retired the `claude-sonnet-4-5` alias on its API on 2026-11-30. Use a supported ID such as `claude-sonnet-4-6` or `claude-sonnet-5-5` instead. See [Anthropic's retirement notice](https://claude.com/changelog/claude-sonnet-4-5-retired) and [model ID/versioning documentation](https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions).
 
 ## Accounting boundary
 

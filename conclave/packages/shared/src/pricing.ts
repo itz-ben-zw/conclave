@@ -20,6 +20,13 @@ export interface ModelPricing {
 const catalog: readonly ModelPricing[] = [
   {
     provider: 'openai',
+    model: 'gpt-5.4-mini',
+    inputRateMicroUsdPerMillion: 750_000,
+    outputRateMicroUsdPerMillion: 4_500_000,
+    sourceUrl: 'https://developers.openai.com/api/docs/pricing',
+  },
+  {
+    provider: 'openai',
     model: 'gpt-5',
     inputRateMicroUsdPerMillion: 1_250_000,
     outputRateMicroUsdPerMillion: 10_000_000,
