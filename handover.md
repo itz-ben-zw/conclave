@@ -5,8 +5,8 @@
 **Last inspected:** 2026-12-07  
 **Repository:** https://github.com/itz-ben-zw/conclave  
 **Default branch:** `main`  
-**Main HEAD inspected:** `7f558a55dfa2cb496e138d65edd389eb9aad73a1`  
-**Project status:** Active development; not production-ready.
+**Application source baseline inspected:** `7f558a55dfa2cb496e138d65edd389eb9aad73a1`  
+**Project status:** Active development; not production-ready. This file and its root README link were added as documentation-only commits after the source inspection.
 
 ---
 
@@ -127,7 +127,7 @@ Never commit the generated key. Losing it makes stored credentials unrecoverable
 
 ## 5. Current mainline status
 
-The current default branch is `main`, at commit:
+The application source was inspected on the `main` branch at this baseline commit before the handover documentation commits:
 
 ```
 7f558a55dfa2cb496e138d65edd389eb9aad73a1
@@ -135,7 +135,9 @@ fix(worker): journal provider responses for crash recovery
 2026-11-03
 ```
 
-Notable implementation details already present on this mainline:
+The handover file and top-level README link were then committed to `main`; those commits only add/update documentation. Refresh the live HEAD before making code changes.
+
+Notable implementation details already present in the inspected application source:
 
 - **SSE cursor:** `conclave/apps/api/src/routes/events.cursor.ts` builds a deterministic keyset cursor using `createdAt` plus `id` as a tie-breaker. `events.ts` rejects an invalid room cursor, pages through persisted events, and pauses polling while the response is backpressured. Do not reintroduce timestamp-only cursor logic.
 - **Autonomous state:** `conclave/apps/api/src/routes/autonomous.ts` uses transactions and conditional updates for start/pause/resume/stop transitions. There are PostgreSQL concurrency tests in `room-concurrency.integration.test.ts`.
