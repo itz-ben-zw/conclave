@@ -5,7 +5,7 @@
 **Last inspected:** 2026-12-07  
 **Repository:** https://github.com/itz-ben-zw/conclave  
 **Default branch:** `main`  
-**Main HEAD at this update:** `5628f35b6b69eb39bb953e0c9a4615ac0f79f178`  
+**Application HEAD at this update:** `d435f3aa5a85ab3a029f5d75cf0b0857fc8effd9`  
 **Latest application merge:** `d435f3aa5a85ab3a029f5d75cf0b0857fc8effd9`  
 **Project status:** Active development; repository is public; not production-ready.
 
@@ -213,9 +213,8 @@ Verify each item against the chosen branch before implementing, because some may
 ### Product and account lifecycle
 - Google OAuth is not implemented.
 - Email verification and password recovery are not implemented.
-- Automatic memory extraction is not implemented.
-- Current main memory retrieval is lexical relevance ranking, not semantic/vector search.
-- Automatic memory extraction is disabled and not implemented. Agent write grants are unsupported. Memory CRUD remains manual; memory settings and read permissions have a user-facing `/memory` interface.
+- Automatic memory extraction is disabled and not implemented.
+- Current main memory retrieval is lexical relevance ranking, not semantic/vector search. Agent write grants are unsupported. Memory CRUD remains manual; memory settings and read permissions have a user-facing `/memory` interface.
 
 ### Security, reliability, and operations
 - API rate limiting and authentication throttling remain process-local. A multi-instance deployment needs a shared limiter such as Redis/Valkey.
