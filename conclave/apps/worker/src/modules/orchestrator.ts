@@ -4,6 +4,8 @@ import {
   AnthropicProvider,
   GeminiProvider,
   OpenAIProvider,
+  decryptProviderCredential,
+  loadCredentialEncryptionKey,
   type ProviderName,
   type GenerateResponse,
 } from '@conclave/shared';
@@ -479,16 +481,27 @@ export async function runOrchestrationCycle(
     : '';
 
   const providerName = agent.provider as ProviderName;
-  const providerKeys: Record<ProviderName, string | undefined> = {
-    openai: process.env.OPENAI_API_KEY,
-    gemini: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
-    anthropic: process.env.ANTHROPIC_API_KEY,
-  };
-  const apiKey = providerKeys[providerName];
+  const storedCredential = await prisma.providerCredential.findUnique({
+    where: { userId_provider: { userId: room.ownerId, provider: providerName } },
+    select: { encryptedSecret: true },
+  });
 
-  if (!apiKey) {
-    await markAgentRunFailed(agentRun.id, `${providerName} API key is not configured`);
-    throw new Error(`${providerName} API key is not configured`);
+  if (!storedCredential) {
+    await markAgentRunFailed(agentRun.id, 'No provider credential is saved for the room owner');
+    throw new Error('No provider credential is saved for the room owner');
+  }
+
+  let apiKey: string;
+  try {
+    apiKey = decryptProviderCredential(
+      storedCredential.encryptedSecret,
+      room.ownerId,
+      providerName,
+      loadCredentialEncryptionKey()
+    );
+  } catch {
+    await markAgentRunFailed(agentRun.id, 'Provider credential could not be loaded');
+    throw new Error('Provider credential could not be loaded');
   }
 
   const provider = providerName === 'openai'

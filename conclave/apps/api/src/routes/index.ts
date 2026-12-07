@@ -7,6 +7,7 @@ import { registerAutonomousRoutes } from './autonomous';
 import { registerMemoryRoutes } from './memories';
 import { registerEventRoutes } from './events';
 import { registerRoomMemoryRoutes } from './room-memories';
+import { registerCredentialRoutes } from './credentials';
 
 export function registerRoutes(app: FastifyInstance) {
   registerAuthRoutes(app);
@@ -17,4 +18,5 @@ export function registerRoutes(app: FastifyInstance) {
   registerMemoryRoutes(app);
   registerEventRoutes(app);
   registerRoomMemoryRoutes(app);
+  registerCredentialRoutes(app);
 }

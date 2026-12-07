@@ -1,5 +1,6 @@
 import { prisma } from './lib/db';
 import { runOrchestrationCycle } from './modules/orchestrator';
+import { loadCredentialEncryptionKey } from '@conclave/shared';
 
 const WORKER_ID = `worker-${process.pid}-${Date.now()}`;
 const LOCK_TTL_MS = 30_000;
@@ -102,6 +103,8 @@ async function processRoom(roomRunId: string): Promise<void> {
 }
 
 async function main() {
+  // Refuse to start polling if stored credentials cannot be decrypted.
+  loadCredentialEncryptionKey();
   console.log(`[Conclave Worker] Started as ${WORKER_ID}`);
 
   while (running) {

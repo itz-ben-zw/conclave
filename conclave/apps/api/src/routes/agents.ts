@@ -5,6 +5,8 @@ import {
   GeminiProvider,
   OpenAIProvider,
   ProviderNameSchema,
+  decryptProviderCredential,
+  loadCredentialEncryptionKey,
   UpdateAgentSchema,
   type ProviderName,
 } from '@conclave/shared';
@@ -92,14 +94,24 @@ export function registerAgentRoutes(app: FastifyInstance) {
     }
 
     const providerName: ProviderName = parsedProvider.data;
-    const apiKeys: Record<ProviderName, string | undefined> = {
-      openai: process.env.OPENAI_API_KEY,
-      gemini: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
-      anthropic: process.env.ANTHROPIC_API_KEY,
-    };
-    const apiKey = apiKeys[providerName];
-    if (!apiKey) {
-      return reply.code(503).send({ error: providerName + ' API key is not configured' });
+    const storedCredential = await prisma.providerCredential.findUnique({
+      where: { userId_provider: { userId, provider: providerName } },
+      select: { encryptedSecret: true },
+    });
+    if (!storedCredential) {
+      return reply.code(409).send({ error: 'No API credential is saved for this provider' });
+    }
+
+    let apiKey: string;
+    try {
+      apiKey = decryptProviderCredential(
+        storedCredential.encryptedSecret,
+        userId,
+        providerName,
+        loadCredentialEncryptionKey()
+      );
+    } catch {
+      return reply.code(503).send({ error: 'Provider credential is unavailable' });
     }
 
     const config = { provider: providerName, apiKey };
