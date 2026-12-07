@@ -203,6 +203,7 @@ describe('user memory controls and permissions', () => {
   });
 
   it('prevents users from reading another user’s memory records', async () => {
+    const previousOwnerCount = await prisma.userMemory.count({ where: { userId: ownerId } });
     await prisma.userMemory.create({
       data: {
         userId: ownerId,
@@ -222,7 +223,8 @@ describe('user memory controls and permissions', () => {
       headers: { cookie: agentOwnerCookie },
     });
     expect(ownerRead.statusCode).toBe(200);
-    expect(ownerRead.json()).toHaveLength(1);
+    expect(ownerRead.json()).toHaveLength(previousOwnerCount + 1);
+    expect(ownerRead.json().every((memory: { userId: string }) => memory.userId === ownerId)).toBe(true);
     expect(otherRead.statusCode).toBe(200);
     expect(otherRead.json()).toHaveLength(0);
   });
