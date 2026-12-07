@@ -1,5 +1,7 @@
 'use client';
 
+import { AppShell } from '@/components/app-shell';
+
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -202,7 +204,8 @@ export default function MemoryPage() {
   }
 
   return (
-    <main className="mx-auto max-w-4xl space-y-6 px-6 py-8">
+    <AppShell active="memory" title="Memory">
+      <main className="w-full">
       <header>
         <Link href="/" className="text-sm font-semibold text-blue-600 hover:underline">← Conclave</Link>
         <h1 className="mt-2 text-3xl font-bold">User memory</h1>
@@ -385,5 +388,6 @@ export default function MemoryPage() {
         </>
       )}
     </main>
+    </AppShell>
   );
 }

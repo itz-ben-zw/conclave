@@ -56,7 +56,9 @@ export function buildApp(options: BuildAppOptions = {}) {
       path: '/',
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      // The preview web app and API use separate HTTPS origins. Browsers
+      // require SameSite=None; Secure for credentialed cross-origin requests.
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
       maxAge: 30 * 24 * 60 * 60 * 1000,
     },
   });

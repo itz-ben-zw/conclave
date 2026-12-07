@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: conclave-api-preview
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: design/apple-inspired-chat-workspace
+    rootDir: conclave
+    buildCommand: npx --yes pnpm@9.15.0 install --frozen-lockfile --prod=false && npx --yes pnpm@9.15.0 db:generate && npx --yes pnpm@9.15.0 --filter @conclave/api build && npx --yes pnpm@9.15.0 --filter @conclave/worker build
+    startCommand: node scripts/start-preview.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        fromService:
+          name: conclave-web-preview
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: CONCLAVE_CREDENTIALS_KEY
+        generateValue: true
+      - key: TRUST_PROXY
+        value: "true"
+      - key: NODE_ENV
+        value: production
+
+  - type: web
+    name: conclave-web-preview
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: design/apple-inspired-chat-workspace
+    rootDir: conclave
+    buildCommand: npx --yes pnpm@9.15.0 install --frozen-lockfile --prod=false && npx --yes pnpm@9.15.0 --filter @conclave/web build
+    startCommand: npx --yes pnpm@9.15.0 --filter @conclave/web start
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        fromService:
+          name: conclave-api-preview
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: NODE_ENV
+        value: production

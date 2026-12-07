@@ -7,7 +7,7 @@
 **Default branch:** `main`  
 **Application HEAD at this update:** `d435f3aa5a85ab3a029f5d75cf0b0857fc8effd9`  
 **Latest application merge:** `d435f3aa5a85ab3a029f5d75cf0b0857fc8effd9`  
-**Project status:** Active development; repository is public; not production-ready.
+**Project status:** Active development; repository is public; not production-ready. Apple-inspired chat-first UI work is in draft PR #22.
 
 ---
 
@@ -175,6 +175,17 @@ git log -8 --oneline origin/main
 git branch -r
 ```
 
+## 6A. Current UI redesign in progress
+
+- Draft PR: [#22 - Apple-inspired chat workspace](https://github.com/itz-ben-zw/conclave/pull/22).
+- Branch: `design/apple-inspired-chat-workspace`, based on the latest `main` after PR #21.
+- Direction: original Conclave interface informed by Apple's restrained visual language and familiar chat patterns from ChatGPT, Claude and Gemini. Use warm near-white surfaces, subtle dividers, careful typography, generous whitespace, compact controls and responsive navigation. Do not copy another product pixel-for-pixel.
+- Implemented in this branch: shared responsive workspace shell; desktop sidebar/mobile navigation; chat-first home page; conversation-first room layout; participant and room-memory controls tucked into a disclosure panel; shared shell applied to agents, memory and provider/usage settings; design contract updated.
+- The conversation remains the primary surface. Keep advanced controls out of the way unless the user opens them.
+- CI run on the initial PR head: [47831138624](https://github.com/itz-ben-zw/conclave/actions/runs/47831138624). Refresh the PR checks after any subsequent commit.
+- Manual browser inspection at 360-390px, 768px, 1280px and 1440px is still required. Do not claim visual QA from CI alone.
+- PR #22 is intentionally draft and has not been merged. Do not merge without reviewing the UI at the required breakpoints and confirming all tests/builds pass.
+
 ## 7. Current product surface
 
 ### Provider credentials
@@ -252,6 +263,17 @@ Before or immediately after changing repository visibility to public:
 - If any real credential was ever committed, remove it from the repository history where appropriate and rotate/revoke it with the provider. Deleting a secret from the latest file is not enough.
 - Remember that making the repository public exposes its source, branches, tags, issues, pull requests, and commit history to everyone.
 - Do not put local machine paths, personal information, production data, database URLs, generated keys, or private provider responses into this file or other public documentation.
+
+## 11. Temporary Render preview deployment
+
+- A Render Blueprint named **Conclave mobile preview** has been created in the connected Render workspace. Blueprint ID: `exs-dcbbejlg1s2s73baiddg`. It is not yet applied; no Conclave services or database have been created.
+- Blueprint file: repository-root `render.yaml`. It defines two free Frankfurt web services and one free Frankfurt PostgreSQL 17 database. The API service starts the Fastify API and orchestration worker together through `conclave/scripts/start-preview.mjs` to avoid a paid background-worker instance for this temporary test environment.
+- The preview DB is Render Free Postgres: 1 GB, no backups, and it expires after 30 days. It is for temporary testing only, not real user data or production. Render free web services sleep after inactivity and share the workspace's 750 free instance-hours/month.
+- The API uses a production `SameSite=None; Secure` session cookie so credentialed browser requests from the separate web/API origins can work. `FRONTEND_URL` and `NEXT_PUBLIC_API_URL` are wired using Render service environment references to `RENDER_EXTERNAL_URL`, so Render's generated suffixes do not break the URLs.
+- Start script applies the current Prisma schema using `pnpm db:push` before starting API and worker. This is intentionally preview-only. A reviewed migration baseline is still required before production.
+- Render Blueprint plan was generated successfully and contains only free-plan resources. Dashboard review/apply is still required; do not claim deployment exists until the plan is approved and all services are Live.
+- The current CI run for commit `2f395402cb6c6bf73b1cdc35619d0eadd9c191ef` was still running at the time of this note. Check the latest GitHub Actions result before applying the plan.
+- Plan review URL: https://dashboard.render.com/blueprint/exs-dcbbejlg1s2s73baiddg/sync/exe-dcbbet3m8hqs73f10l2g
 
 ---
 

@@ -1,5 +1,7 @@
 'use client';
 
+import { AppShell } from '@/components/app-shell';
+
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -128,7 +130,8 @@ export default function ProviderSettingsPage() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl space-y-7 px-6 py-8">
+    <AppShell active="settings" title="Provider keys">
+      <main className="w-full">
       <header>
         <Link href="/" className="text-sm font-semibold text-blue-600 hover:underline">← Conclave</Link>
         <h1 className="mt-3 text-3xl font-bold">Provider settings</h1>
@@ -239,5 +242,6 @@ export default function ProviderSettingsPage() {
         Set a Conclave monthly usage budget on the <Link href="/settings/usage" className="font-medium text-blue-600 hover:underline">usage settings page</Link>. Provider bills are still charged separately by each provider.
       </p>
     </main>
+    </AppShell>
   );
 }

@@ -24,6 +24,10 @@ The visual hierarchy should make three things immediately understandable:
 
 ## Visual language
 
+- **Apple-inspired direction:** use the restraint and clarity of Apple's software interfaces: warm near-white surfaces, soft neutral dividers, generous whitespace, precise typography, subtle rounded corners, and quiet interaction states. This is an original Conclave interface, not a replica of Apple, ChatGPT, Claude, or Gemini.
+- **Chat-first simplicity:** the room conversation is the hero. Keep the composer obvious, participant identity clear, and orchestration controls compact. Put room memory, participant management and advanced settings behind progressive disclosure.
+- **Navigation:** use a quiet desktop sidebar and a compact mobile navigation. Avoid dashboard card grids as the default landing experience.
+
 - Use the existing application tokens and Tailwind theme as the implementation source of truth. Do not introduce a second, competing token system.
 - Prefer a restrained neutral foundation with one consistent product accent. Agent accents may distinguish participants but must remain coordinated and accessible.
 - Use semantic tokens for background, surface, border, text, muted text, focus, success, warning, danger and interactive states.

@@ -1,5 +1,7 @@
 'use client';
 
+import { AppShell } from '@/components/app-shell';
+
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -115,7 +117,8 @@ export default function UsageSettingsPage() {
   const configured = budget?.configured ?? false;
 
   return (
-    <main className="mx-auto max-w-5xl space-y-7 px-6 py-8">
+    <AppShell active="settings" title="Usage & budget">
+      <main className="w-full">
       <header>
         <Link href="/" className="text-sm font-semibold text-blue-600 hover:underline">← Conclave</Link>
         <h1 className="mt-3 text-3xl font-bold">Usage &amp; budget</h1>
@@ -245,5 +248,6 @@ export default function UsageSettingsPage() {
         The budget is enforced against Conclave's preflight token-cost estimate, not the provider's invoice. Tokenization, hidden overhead, pricing changes, and unsupported billing dimensions can make the actual bill different. Check your provider account for the authoritative amount.
       </aside>
     </main>
+    </AppShell>
   );
 }

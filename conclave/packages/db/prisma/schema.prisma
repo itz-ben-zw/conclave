@@ -1,10 +1,12 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema"]
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  schemas  = ["conclave"]
 }
 
 model User {
@@ -29,6 +31,8 @@ model User {
   usagePeriods UsageBudgetPeriod[]
   usageLedger UsageLedger[]
   memorySettings UserMemorySettings?
+
+  @@schema("conclave")
 }
 
 model UserMemorySettings {
@@ -43,6 +47,8 @@ model UserMemorySettings {
   updatedAt             DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@schema("conclave")
 }
 
 model Account {
@@ -62,6 +68,8 @@ model Account {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+
+  @@schema("conclave")
 }
 
 model Session {
@@ -74,6 +82,8 @@ model Session {
 
   @@index([userId])
   @@index([expires])
+
+  @@schema("conclave")
 }
 
 model Room {
@@ -101,6 +111,8 @@ model Room {
 
   @@index([ownerId])
   @@index([status])
+
+  @@schema("conclave")
 }
 
 model Agent {
@@ -122,6 +134,8 @@ model Agent {
 
   @@index([ownerId])
   @@index([provider])
+
+  @@schema("conclave")
 }
 
 model RoomMember {
@@ -143,6 +157,8 @@ model RoomMember {
   @@index([userId])
   @@unique([roomId, agentId])
   @@unique([roomId, userId])
+
+  @@schema("conclave")
 }
 
 model Message {
@@ -161,6 +177,8 @@ model Message {
   @@index([roomId])
   @@index([createdAt])
   @@index([senderType, senderId])
+
+  @@schema("conclave")
 }
 
 model AgentRun {
@@ -188,6 +206,8 @@ model AgentRun {
   @@index([status])
   @@index([nextAttemptAt])
   @@unique([idempotencyKey])
+
+  @@schema("conclave")
 }
 
 model AgentMemory {
@@ -206,6 +226,8 @@ model AgentMemory {
   agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
 
   @@index([agentId])
+
+  @@schema("conclave")
 }
 
 model UserMemory {
@@ -226,6 +248,8 @@ model UserMemory {
 
   @@index([userId])
   @@index([expiresAt])
+
+  @@schema("conclave")
 }
 
 model RoomMemory {
@@ -245,6 +269,8 @@ model RoomMemory {
 
   @@index([roomId])
   @@index([expiresAt])
+
+  @@schema("conclave")
 }
 
 model RoomEvent {
@@ -258,6 +284,8 @@ model RoomEvent {
 
   @@index([roomId])
   @@index([createdAt])
+
+  @@schema("conclave")
 }
 
 model ProviderCredential {
@@ -272,6 +300,8 @@ model ProviderCredential {
 
   @@index([userId])
   @@unique([userId, provider])
+
+  @@schema("conclave")
 }
 
 model RoomSettings {
@@ -285,6 +315,8 @@ model RoomSettings {
   humanStopEnabled          Boolean  @default(true)
 
   room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@schema("conclave")
 }
 
 model MemoryPermission {
@@ -301,6 +333,8 @@ model MemoryPermission {
   @@index([agentId])
   @@index([userId])
   @@unique([agentId, userId])
+
+  @@schema("conclave")
 }
 
 model RoomRun {
@@ -324,6 +358,8 @@ model RoomRun {
   @@index([status])
   @@index([lockOwner])
   @@unique([roomId])
+
+  @@schema("conclave")
 }
 
 model UsageBudget {
@@ -334,6 +370,8 @@ model UsageBudget {
   updatedAt             DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@schema("conclave")
 }
 
 model UsageBudgetPeriod {
@@ -350,6 +388,8 @@ model UsageBudgetPeriod {
 
   @@unique([userId, periodStart])
   @@index([periodStart])
+
+  @@schema("conclave")
 }
 
 model UsageLedger {
@@ -390,4 +430,6 @@ model UsageLedger {
   @@index([agentRunId])
   @@index([reservationKey])
   @@index([attemptKey])
+
+  @@schema("conclave")
 }
