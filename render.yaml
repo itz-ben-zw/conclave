@@ -6,7 +6,7 @@ services:
     region: frankfurt
     branch: design/apple-inspired-chat-workspace
     rootDir: conclave
-    buildCommand: npx --yes pnpm@9.15.0 install --frozen-lockfile && npx --yes pnpm@9.15.0 db:generate && npx --yes pnpm@9.15.0 --filter @conclave/api build && npx --yes pnpm@9.15.0 --filter @conclave/worker build
+    buildCommand: npx --yes pnpm@9.15.0 install --frozen-lockfile --prod=false && npx --yes pnpm@9.15.0 db:generate && npx --yes pnpm@9.15.0 --filter @conclave/api build && npx --yes pnpm@9.15.0 --filter @conclave/worker build
     startCommand: node scripts/start-preview.mjs
     healthCheckPath: /health
     envVars:
@@ -35,7 +35,7 @@ services:
     region: frankfurt
     branch: design/apple-inspired-chat-workspace
     rootDir: conclave
-    buildCommand: npx --yes pnpm@9.15.0 install --frozen-lockfile && npx --yes pnpm@9.15.0 --filter @conclave/web build
+    buildCommand: npx --yes pnpm@9.15.0 install --frozen-lockfile --prod=false && npx --yes pnpm@9.15.0 --filter @conclave/web build
     startCommand: npx --yes pnpm@9.15.0 --filter @conclave/web start
     envVars:
       - key: NEXT_PUBLIC_API_URL
