@@ -5,8 +5,9 @@
 **Last inspected:** 2026-12-07  
 **Repository:** https://github.com/itz-ben-zw/conclave  
 **Default branch:** `main`  
-**Application source baseline inspected:** `7f558a55dfa2cb496e138d65edd389eb9aad73a1`  
-**Project status:** Active development; not production-ready. This file and its root README link were added as documentation-only commits after the source inspection.
+**Main HEAD at this update:** `f1f9d46c010501ddd5f683b8842bf6ac7ddd1ea4`  
+**Latest application merge:** `16ae4b13fc5eef8817350e6b0f5821da68f99955`  
+**Project status:** Active development; repository is public; not production-ready.
 
 ---
 
@@ -22,6 +23,8 @@ The current foundation supports:
 - Human messages and persisted conversation history.
 - Autonomous room discussions with round-robin agent scheduling.
 - OpenAI, Google Gemini, and Anthropic provider adapters.
+- Per-user provider API keys encrypted at rest, with a provider-key settings screen.
+- Per-user monthly usage budgets, provider-attempt ledger, and usage settings screen.
 - Agent-private, user, and room-shared memory records.
 - Persisted room events delivered to the browser over Server-Sent Events (SSE).
 - A separate worker process for autonomous turns.
@@ -70,7 +73,7 @@ Requirements documented by the project:
 - Node.js 22 or newer.
 - pnpm 9.15.0.
 - PostgreSQL 16 or newer.
-- At least one provider key for autonomous generation on the current `main` branch.
+- A valid `CONCLAVE_CREDENTIALS_KEY` for encrypted per-user provider credentials.
 
 From a local clone:
 
@@ -84,9 +87,11 @@ cp .env.example .env
 Set the values in `.env` using `.env.example` as the template. On current `main`, the important values are:
 - `DATABASE_URL`: PostgreSQL connection string.
 - `SESSION_SECRET`: random secret of at least 32 characters.
+- `CONCLAVE_CREDENTIALS_KEY`: base64-encoded 32-byte encryption key, shared by API and worker.
 - `FRONTEND_URL=http://localhost:3000`.
 - `NEXT_PUBLIC_API_URL=http://localhost:3001`.
-- At least one of `OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, or `ANTHROPIC_API_KEY`.
+
+Do not put real provider keys in shared server environment variables. After registering/signing in, users add their own keys at `/settings/providers` and configure a Conclave monthly estimate cap at `/settings/usage`.
 
 Then:
 
@@ -113,92 +118,79 @@ The API integration tests need a reachable PostgreSQL database. The GitHub Actio
 
 **Database warning:** The current workflow uses `prisma db push`. Do not treat this as a production migration strategy or point development commands at a production database. A reviewed, versioned Prisma migration baseline is still required.
 
-### Important difference on the Phase 2 branch
+### Generate the credential encryption key
 
-The Phase 2 credential work replaces shared provider environment keys with per-user encrypted credentials. That branch requires a valid `CONCLAVE_CREDENTIALS_KEY` (base64-encoded 32-byte key) in both API and worker environments, and provider keys are configured through authenticated user-scoped credential routes. Do not mix the `main` setup instructions with the Phase 2 branch setup. Read that branch's updated `conclave/README.md` and `conclave/.env.example` before running it.
-
-The Phase 2 docs provide this key-generation command:
+Generate 32 cryptographically random bytes and encode them as base64:
 
 ```bash
 node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 ```
 
-Never commit the generated key. Losing it makes stored credentials unrecoverable unless a separately designed key-recovery/rotation process exists.
+Set the result as `CONCLAVE_CREDENTIALS_KEY` in both API and worker environments. Never commit the generated key. Losing it makes stored credentials unrecoverable without a separately designed recovery/rotation process. This is application-layer encryption, not end-to-end encryption: the server decrypts the key when it calls a provider.
 
 ## 5. Current mainline status
 
-The application source was inspected on the `main` branch at this baseline commit before the handover documentation commits:
+The current application mainline includes the following engineering work:
 
-```
-7f558a55dfa2cb496e138d65edd389eb9aad73a1
-fix(worker): journal provider responses for crash recovery
-2026-11-03
-```
+- **SSE cursor:** `conclave/apps/api/src/routes/events.cursor.ts` uses a deterministic keyset cursor based on `createdAt` and `id`. The event route rejects invalid room cursors, pages persisted events, and handles response backpressure. Do not reintroduce timestamp-only cursor logic.
+- **Autonomous state:** `conclave/apps/api/src/routes/autonomous.ts` uses transactions and conditional updates for start/pause/resume/stop transitions. PostgreSQL concurrency tests cover competing room-run changes.
+- **Worker recovery:** successful provider responses are journalled on `AgentRun` before final message persistence, then cleared after commit. This narrows the duplicate-call window, but does not guarantee exactly-once provider execution or billing.
+- **Provider credentials:** `ProviderCredential` stores user-owned credentials encrypted with AES-256-GCM. User ID and provider are bound as authenticated associated data. API and worker require the same `CONCLAVE_CREDENTIALS_KEY`.
+- **Usage accounting:** each paid provider attempt is preflighted against a configured monthly budget and recorded in an append-only ledger. Unknown attempts stay reserved until owner reconciliation. Costs are integer micro-USD based on a versioned exact-model price snapshot.
+- **Web settings:** `/settings/providers` manages saved provider-key metadata and credential updates; `/settings/usage` configures monthly budgets and shows current-month usage.
 
-The handover file and top-level README link were then committed to `main`; those commits only add/update documentation. Refresh the live HEAD before making code changes.
+The technical audit at `conclave/docs/development/PHASE-1-TECHNICAL-BASELINE.md` records an earlier audited commit (`3ece1ac7...`). Treat it as a historical findings register, not an unquestioned description of current source. Re-check each finding against the branch being changed.
 
-Notable implementation details already present in the inspected application source:
+## 6. Merged roadmap work and remaining branches
 
-- **SSE cursor:** `conclave/apps/api/src/routes/events.cursor.ts` builds a deterministic keyset cursor using `createdAt` plus `id` as a tie-breaker. `events.ts` rejects an invalid room cursor, pages through persisted events, and pauses polling while the response is backpressured. Do not reintroduce timestamp-only cursor logic.
-- **Autonomous state:** `conclave/apps/api/src/routes/autonomous.ts` uses transactions and conditional updates for start/pause/resume/stop transitions. There are PostgreSQL concurrency tests in `room-concurrency.integration.test.ts`.
-- **Worker recovery:** the latest mainline worker/database changes journal successful provider responses on `AgentRun` before final message persistence, then clear the journal after commit. This narrows the duplicate-call window. It is **not exactly-once provider execution or billing**: a crash/database failure before the response journal is durably stored can still lead to another provider call.
-- **No-agent policy:** the current worker marks a run failed and emits an event when no enabled agents are available; do not rely on older audit statements that describe an indefinitely running empty room.
+The following Phase 2 pull requests are already merged into `main`:
 
-The technical audit at `conclave/docs/development/PHASE-1-TECHNICAL-BASELINE.md` is useful, but it records an earlier audited commit (`3ece1ac7...`) rather than the current main HEAD. Treat it as a historical findings register, not an unquestioned description of the current source. Re-check every finding against the branch being changed. In particular, the current mainline has since gained SSE cursor handling, transactional run transitions, and provider-response journaling.
-
-## 6. Important branch and pull-request map
-
-**Do not start by merging branches.** Several substantial lines of work exist outside `main`. Their relationships were checked on 2026-12-07.
-
-| Branch / PR | What it contains | State at inspection |
+| PR | Shipped work | Merge commit |
 |---|---|---|
-| `main` | Current application baseline | Default branch |
-| PR [#14](https://github.com/itz-ben-zw/conclave/pull/14), `docs/accurate-worker-recovery-status` | Updates README to describe current SSE and provider-response recovery accurately | Open draft; targets `main`; documentation-only |
-| PR [#16](https://github.com/itz-ben-zw/conclave/pull/16), `phase-2/credential-encryption-foundation` | Owner-scoped provider credentials encrypted with AES-256-GCM; key validation; credential routes; worker/API integration and PostgreSQL tests | Open draft; targets `main` |
-| PR [#18](https://github.com/itz-ben-zw/conclave/pull/18), `phase-2/usage-and-budget-controls` | Monthly usage budgets, per-attempt reservation/settlement, append-only ledger, manual reconciliation, versioned model pricing, tests and docs | Open draft; stacked on `phase-2/credential-encryption-foundation`, not directly on `main` |
-| `phase-3/memory-intelligence` | Adds memory ranking/retrieval and related API/schema/tests on top of much of the Phase 2 work | Separate, diverged line; no matching open PR was found |
-| `fix/sse-lossless-cursor`, `fix/atomic-room-run-transitions`, `fix/durable-provider-response-recovery` | Earlier focused fix branches | Diverged from main; compare before reusing |
-| `master` | Separate old history | No common ancestor with current `main`; do not use as the working base |
+| [#14](https://github.com/itz-ben-zw/conclave/pull/14) | Accurate recovery/SSE documentation | `522ddba6a660d5f8712227bdd81f52d44305b366` |
+| [#16](https://github.com/itz-ben-zw/conclave/pull/16) | Per-user provider credential encryption and authenticated credential routes | `7c91259dbca6f42578457347fc1cacee18a83c86` |
+| [#18](https://github.com/itz-ben-zw/conclave/pull/18) | Monthly budget enforcement, provider-attempt ledger, reconciliation, and versioned pricing | `f54282818284668b10d0c21ff86bf0fe85ba4332` |
+| [#20](https://github.com/itz-ben-zw/conclave/pull/20) | Provider-key and usage-budget settings screens | `16ae4b13fc5eef8817350e6b0f5821da68f99955` |
 
-### Phase 2 status and recommended integration direction
+All four PRs were merged on 2026-12-07. The current `main` default branch is public. Check GitHub for the latest head and CI state before making further changes.
 
-The branch `phase-2/usage-and-budget-controls` was 84 commits ahead of `main` and had no commits behind it at inspection. Its exact HEAD was `92a02ef60721a54084daf6bcac49dc953eab4971`. GitHub Actions reported successful CI on that exact HEAD on **2026-12-03** (including the workflow run linked from PR #18).
+### Phase 3 memory-intelligence branch
 
-That branch includes the credential-encryption work plus monthly usage/budget controls. It is the most recently updated and CI-verified integration candidate found during this inspection. This is not a recommendation to merge without review.
+The branch `phase-3/memory-intelligence` is the main remaining feature branch worth reviewing. As checked after the Phase 2 merges, it is **diverged from current main: 11 commits ahead and 25 commits behind**. Its changed paths include the memory API, memory integration tests, worker memory retrieval, the Prisma schema, shared schemas/types, and CI workflow.
 
-The sequence represented by the open PRs is:
-1. PR #16: encrypted provider credential foundation.
-2. PR #18: usage accounting and budget enforcement, currently stacked on the Phase 2A branch.
-3. After Phase 2A is accepted, retarget/rebase Phase 2B onto the intended base and rerun CI.
+That branch contains a lexical memory ranking/retrieval module using query-term overlap, importance, confidence, and recency. It is not semantic/vector retrieval. Do not merge the old branch directly or overwrite current Prisma schema/worker code: it predates the merged credential and usage-budget features. The correct next engineering step is to rebase or port the memory changes onto a fresh branch from current `main`, then reconcile the schema and orchestrator changes carefully and add regression tests.
 
-### Phase 3 memory branch relationship
-
-`phase-3/memory-intelligence` was 90 commits ahead of `main`, with no commits behind it at inspection. However, it is **not** a simple extension of the current Phase 2 usage branch: comparing the two showed them diverged (11 commits unique to the memory branch and 5 unique to the usage branch at inspection).
-
-The memory branch contains a lexical memory ranking/retrieval module using query-term overlap, importance, confidence, and recency. It is not semantic/vector retrieval. Its README still lists automatic memory extraction and semantic/vector search as unimplemented. To combine this work with Phase 2, compare the shared API, worker, Prisma schema, and shared types carefully; do not merge the two branches blindly or discard the newer December pricing/accounting changes.
+Other branches such as `fix/sse-lossless-cursor`, `fix/atomic-room-run-transitions`, `fix/durable-provider-response-recovery`, and `master` are historical/diverged lines. Compare before reusing; do not make one of them the new base.
 
 Useful commands after cloning:
 
 ```bash
 git fetch origin --prune
-git log --oneline --left-right origin/phase-2/usage-and-budget-controls...origin/phase-3/memory-intelligence
-git diff --stat origin/main...origin/phase-2/usage-and-budget-controls
-git diff --stat origin/phase-2/usage-and-budget-controls...origin/phase-3/memory-intelligence
+git log --oneline --left-right origin/main...origin/phase-3/memory-intelligence
+git diff --stat origin/main...origin/phase-3/memory-intelligence
 ```
 
-Check the live PR state and CI again before acting. Branch and PR state can change after this handover was written.
+## 7. Current product surface
 
-## 7. Capabilities that are not on current main
+### Provider credentials
 
-The following features are present in the Phase 2 branch/PR work, not in the current mainline baseline:
-- Per-user provider credentials encrypted at rest with AES-256-GCM and owner/provider context authenticated as associated data.
-- A required master encryption key validated at API and worker startup.
-- User-scoped credential create/list/delete operations; responses are designed not to return plaintext or ciphertext.
-- Per-user monthly usage budgets and a ledger for provider attempts.
-- Preflight estimated-cost reservations, settlement using reported token usage, conservative unknown-attempt accounting, and owner-scoped manual reconciliation.
-- A versioned price catalogue using integer micro-USD calculations.
+- `GET /api/v1/credentials` returns provider names and timestamps only.
+- `PUT /api/v1/credentials/:provider` saves or replaces the signed-in user's key.
+- `DELETE /api/v1/credentials/:provider` removes the signed-in user's key.
+- The web interface is `/settings/providers`.
+- Secrets are never returned to the browser after saving. The API and worker decrypt owner-scoped records server-side when needed.
 
-Important accounting boundary: these budgets enforce Conclave's estimates, not provider-side hard spending limits or guaranteed invoice totals. Tokenization, provider pricing changes, overhead, taxes, and unsupported billing dimensions can cause the final provider bill to differ. Unknown/ambiguous attempts must not be silently refunded just to reduce a displayed balance.
+### Usage and budget
+
+- `GET /api/v1/usage/pricing` returns the versioned exact-model catalogue and source URLs.
+- `GET /api/v1/usage/budget` and `PUT /api/v1/usage/budget` read/configure the user's current UTC-month cap.
+- `GET /api/v1/usage/summary` and `GET /api/v1/usage/ledger` return owner-scoped activity.
+- `POST /api/v1/usage/attempts/:attemptKey/reconcile` appends an owner-submitted adjustment for an unknown attempt.
+- The web interface is `/settings/usage`.
+
+The catalogue is versioned `2026-12-07`. New-agent defaults in the web UI are currently `gpt-5.4-mini`, `gemini-2.5-flash`, and `claude-sonnet-5-5`. Older exact IDs are retained in the catalogue where needed for existing configurations; verify model lifecycle and pricing before introducing new defaults.
+
+**Accounting boundary:** budgets are enforced against Conclave's preflight cost estimates, not provider-side hard spending caps or guaranteed invoice totals. Tokenization, hidden overhead, price changes, taxes, and unsupported billing dimensions can create invoice differences. Unknown reservations must not be silently refunded to make the balance look better.
 
 ## 8. Remaining work and known limitations
 
@@ -212,12 +204,11 @@ Verify each item against the chosen branch before implementing, because some may
 - Memory permissions/settings require further enforcement and verification; inspect the Phase 3 branch before assuming its state.
 
 ### Security, reliability, and operations
-- Current main provider keys are shared server environment variables. The Phase 2 branch changes this to owner-scoped encrypted credentials.
-- Current main rate limiting and authentication throttling are process-local. A multi-instance deployment needs a shared limiter such as Redis/Valkey.
+- API rate limiting and authentication throttling remain process-local. A multi-instance deployment needs a shared limiter such as Redis/Valkey.
 - A reviewed Prisma migration baseline is outstanding; `db push` is used in the current workflow.
 - Production monitoring, alerting, backup/restore rehearsal, deployment hardening, and incident runbooks remain to be established.
 - No production deployment or production recovery behavior was verified during this inspection.
-- Browser, accessibility, load, and multi-worker stress verification must not be claimed unless actually performed.
+- The settings UI has passed CI builds, but a full manual browser/accessibility review at mobile, tablet, and desktop sizes is still required. Load and multi-worker stress tests must not be claimed unless actually performed.
 - Provider idempotency guarantees differ. Do not promise exactly-once calls or billing.
 
 ### UI and engineering quality
@@ -231,7 +222,7 @@ Verify each item against the chosen branch before implementing, because some may
 1. Inspect `git status`, current branch, and HEAD before editing. Do not overwrite uncommitted user work.
 2. Read `conclave/AGENTS.md`, `conclave/README.md`, and `conclave/DESIGN.md`.
 3. Refresh GitHub PRs and workflow runs. Treat this file's branch/CI notes as a dated snapshot.
-4. Decide with the owner whether the next task is to finish Phase 2, integrate Phase 3 memory work, or address a narrower issue. Do not silently merge or force-push.
+4. The next substantial roadmap item is to port/rebase `phase-3/memory-intelligence` onto current `main`, carefully reconciling schema and worker changes. Do not merge the old branch blindly or force-push.
 5. Trace a change end-to-end across UI, API validation, ownership checks, database, worker/provider behavior, and SSE events where relevant.
 6. Make small changes and add regression tests. Prefer PostgreSQL integration tests for concurrency and ownership guarantees.
 7. Run the checks that apply, inspect their actual output, and state exactly what passed or was blocked. Never claim to have run browser checks, migrations, tests, or deployment if you did not.
