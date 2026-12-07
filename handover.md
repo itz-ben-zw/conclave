@@ -7,7 +7,7 @@
 **Default branch:** `main`  
 **Application HEAD at this update:** `d435f3aa5a85ab3a029f5d75cf0b0857fc8effd9`  
 **Latest application merge:** `d435f3aa5a85ab3a029f5d75cf0b0857fc8effd9`  
-**Project status:** Active development; repository is public; not production-ready.
+**Project status:** Active development; repository is public; not production-ready. Apple-inspired chat-first UI work is in draft PR #22.
 
 ---
 
@@ -174,6 +174,17 @@ git status --short
 git log -8 --oneline origin/main
 git branch -r
 ```
+
+## 6A. Current UI redesign in progress
+
+- Draft PR: [#22 - Apple-inspired chat workspace](https://github.com/itz-ben-zw/conclave/pull/22).
+- Branch: `design/apple-inspired-chat-workspace`, based on the latest `main` after PR #21.
+- Direction: original Conclave interface informed by Apple's restrained visual language and familiar chat patterns from ChatGPT, Claude and Gemini. Use warm near-white surfaces, subtle dividers, careful typography, generous whitespace, compact controls and responsive navigation. Do not copy another product pixel-for-pixel.
+- Implemented in this branch: shared responsive workspace shell; desktop sidebar/mobile navigation; chat-first home page; conversation-first room layout; participant and room-memory controls tucked into a disclosure panel; shared shell applied to agents, memory and provider/usage settings; design contract updated.
+- The conversation remains the primary surface. Keep advanced controls out of the way unless the user opens them.
+- CI run on the initial PR head: [47831138624](https://github.com/itz-ben-zw/conclave/actions/runs/47831138624). Refresh the PR checks after any subsequent commit.
+- Manual browser inspection at 360-390px, 768px, 1280px and 1440px is still required. Do not claim visual QA from CI alone.
+- PR #22 is intentionally draft and has not been merged. Do not merge without reviewing the UI at the required breakpoints and confirming all tests/builds pass.
 
 ## 7. Current product surface
 
