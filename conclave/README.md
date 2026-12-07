@@ -70,9 +70,9 @@ The workspace runner loads the root `.env` and passes the variables to all three
 | `pnpm test` | Run unit tests |
 | `pnpm db:generate` | Generate Prisma client |
 | `pnpm db:push` | Apply the current Prisma schema to the configured database |
-| `pnpm --filter @conclave/api test:integration` | Run PostgreSQL-backed authentication and tenant-isolation tests |
+| `pnpm --filter @conclave/api test:integration` | Run PostgreSQL-backed API integration tests |
 
-The API integration tests require a reachable PostgreSQL database. CI provisions a disposable PostgreSQL service, applies the schema, runs a database smoke test, runs authentication and cross-user tenant-isolation tests, then runs the unit tests and builds.
+The API integration tests require a reachable PostgreSQL database. CI provisions a disposable PostgreSQL service, applies the schema, runs a database smoke test, runs API integration tests, runs unit tests and builds the applications.
 
 ## Current capabilities
 
@@ -86,20 +86,21 @@ The API integration tests require a reachable PostgreSQL database. CI provisions
 - OpenAI, Gemini and Anthropic provider adapters.
 - Persistent agent-private, user and room-shared memories with management UI.
 - Memory expiry, source and confidence metadata.
-- Persisted room events delivered over SSE.
-- Worker room leases and turn recovery.
+- Persisted room events delivered over SSE, with deterministic keyset pagination and reconnect handling.
+- Worker room leases, run-generation fencing and turn recovery.
 - Bounded provider retries for transient rate-limit, server and network failures, with up to three attempts and 5s/15s backoff.
+- Durable journaling of successful provider responses before message persistence, allowing recovery without another provider call when the journal was committed.
 
 ## Important limitations
 
-- Provider keys currently come from server environment variables and are shared by the deployment. Per-user encrypted provider credentials are not implemented.
+- Provider keys currently come from server environment variables and are shared by the deployment. Per-user encrypted provider credentials are not implemented in the execution path.
 - Google OAuth, email verification and password recovery are not implemented.
 - API requests are limited to 120 per minute per authenticated user or unauthenticated IP. Both the API limiter and authentication throttling are process-local; multi-instance production deployments need a shared Redis-backed limiter.
 - Memory management UI is manual. Automatic memory extraction is not implemented.
 - Memory retrieval currently uses recent entries, not semantic/vector search.
-- Transient provider failures are retried up to three times with 5s and 15s backoff. Authentication/configuration errors fail immediately.
-- The worker persists each completed turn transactionally, but an external provider call can be repeated if a worker crashes after the provider responds and before the database transaction commits.
+- Provider-response journaling narrows the duplicate-billing recovery gap, but cannot guarantee exactly-once provider billing. A crash or database failure before the response journal commits can still result in another provider call. Provider-specific idempotency guarantees must be assessed separately.
 - The database is currently managed with `prisma db push`. A reviewed migration baseline is required before production deployment.
 - Cost budgets, per-user quotas, production monitoring, backups and deployment hardening remain outstanding.
+- PostgreSQL-backed CI tests do not replace load, multi-worker stress, browser, accessibility or production recovery testing.
 
 Do not deploy this branch to production until the remaining security, migration, runtime and operational work has been completed.
