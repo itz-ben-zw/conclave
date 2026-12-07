@@ -4,11 +4,13 @@ import { getRoom, sendMessage, startRoom, pauseRoom, resumeRoom, stopRoom, getRo
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { AppShell } from '@/components/app-shell';
 
 export default function RoomPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: roomId } = React.use(params);
   const router = useRouter();
   const [messages, setMessages] = React.useState<any[]>([]);
+  const [roomTitle, setRoomTitle] = React.useState('Conversation');
   const [content, setContent] = React.useState('');
   const [status, setStatus] = React.useState<any>(null);
   const [sending, setSending] = React.useState(false);
@@ -54,6 +56,7 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
     try {
       const data = await getRoom(roomId);
       setMessages(data.messages || []);
+      setRoomTitle(data.title || 'Conversation');
       setRoomAgents((data.members || []).filter((member: any) => member.agent).map((member: any) => member.agent));
     } catch (err) {
       if (err instanceof Error && err.message === 'Not authenticated') router.replace('/login');
@@ -144,127 +147,120 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
   }
 
   return (
-    <div className="max-w-4xl mx-auto p-6 h-[calc(100vh-4rem)] flex flex-col">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold">Room</h1>
-          <p className="text-gray-500 text-sm">{roomId} · {status?.status ?? "loading"}</p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            disabled={roomAgents.length === 0}
-            onClick={async () => { await startRoom(roomId); loadStatus(); }}
-            className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm disabled:opacity-40"
-          >
-            Start
-          </button>
-          <button
-            onClick={async () => { await pauseRoom(roomId); loadStatus(); }}
-            className="px-4 py-2 bg-yellow-600 text-white rounded-lg text-sm"
-          >
-            Pause
-          </button>
-          <button
-            onClick={async () => { await resumeRoom(roomId); loadStatus(); }}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm"
-          >
-            Resume
-          </button>
-          <button
-            onClick={async () => { await stopRoom(roomId); loadStatus(); }}
-            className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm"
-          >
-            Stop
-          </button>
-        </div>
-      </div>
-
-      <section className="mb-4 rounded-xl border bg-white p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-semibold">AI participants ({roomAgents.length})</h2>
-            <p className="text-xs text-gray-500">Add agents to take part in this room's round-robin discussion.</p>
+    <AppShell active="rooms" title={roomTitle}>
+      <div className="chat-layout">
+        <header className="chat-header">
+          <div className="min-w-0">
+            <div className="eyebrow">Shared room</div>
+            <h1 className="chat-title mt-1 truncate">{roomTitle}</h1>
+            <p className="chat-subtitle">{roomAgents.length} AI participants · {status?.status || 'Connecting'}</p>
           </div>
-          <Link href="/agents" className="text-sm font-medium text-blue-600 hover:underline">Manage agents</Link>
-        </div>
+          <div className="chat-tools">
+            <button disabled={roomAgents.length === 0} onClick={async () => { await startRoom(roomId); void loadStatus(); }} className="primary-button !py-2 !px-3">Start</button>
+            <button onClick={async () => { await pauseRoom(roomId); void loadStatus(); }} className="secondary-button">Pause</button>
+            <button onClick={async () => { await resumeRoom(roomId); void loadStatus(); }} className="secondary-button">Resume</button>
+            <button onClick={async () => { await stopRoom(roomId); void loadStatus(); }} className="secondary-button">Stop</button>
+          </div>
+        </header>
 
-        <div className="mt-3 flex flex-wrap gap-2">
-          {roomAgents.map((agent) => (
-            <span key={agent.id} className="inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1.5 text-sm">
-              {agent.name}
-              <button type="button" onClick={() => void handleRemoveAgent(agent.id)} aria-label={'Remove ' + agent.name} className="font-bold text-gray-500 hover:text-red-600">×</button>
-            </span>
-          ))}
-          {roomAgents.length === 0 && <span className="text-sm text-gray-500">No agents in this room yet.</span>}
-        </div>
-
-        <div className="mt-3 flex gap-2">
-          <select value={selectedAgent} onChange={(event) => setSelectedAgent(event.target.value)} className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm">
-            <option value="">Choose an agent to add...</option>
-            {availableAgents.filter((agent) => !roomAgents.some((member) => member.id === agent.id)).map((agent) => (
-              <option key={agent.id} value={agent.id}>{agent.name} · {agent.provider}</option>
-            ))}
-          </select>
-          <button type="button" disabled={!selectedAgent} onClick={() => void handleAddAgent()} className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Add agent</button>
-        </div>
-        {agentError && <p role="alert" className="mt-2 text-sm text-red-600">{agentError}</p>}
-      </section>
-
-      <section className="mb-4 rounded-xl border bg-white p-4">
-        <h2 className="font-semibold">Room memory ({roomMemories.length})</h2>
-        <p className="mt-1 text-xs text-gray-500">Shared reference notes available to every AI agent in this room.</p>
-        <div className="mt-3 space-y-2">
-          {roomMemories.map((memory) => (
-            <article key={memory.id} className="rounded-lg bg-gray-50 p-3">
-              <div className="whitespace-pre-wrap text-sm">{memory.content}</div>
-              <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
-                <span>{memory.source} · confidence {Number(memory.confidence).toFixed(2)}</span>
-                <button type="button" onClick={() => void handleDeleteRoomMemory(memory.id)} className="font-medium text-red-600 hover:underline">Delete</button>
+        <details className="chat-details">
+          <summary>Participants and room memory · {roomAgents.length} agents · {roomMemories.length} notes</summary>
+          <div className="chat-details-body grid gap-5 md:grid-cols-2">
+            <section>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[12px] font-semibold">AI participants</h2>
+                <Link href="/agents" className="text-[11px] text-[#2878e8]">Manage agents</Link>
               </div>
-            </article>
-          ))}
-          {roomMemories.length === 0 && <p className="text-sm text-gray-500">No shared notes yet.</p>}
-        </div>
-        <form onSubmit={handleAddRoomMemory} className="mt-3 flex gap-2">
-          <input value={newRoomMemory} onChange={(event) => setNewRoomMemory(event.target.value)} maxLength={5000} className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" placeholder="Add a useful room fact or decision..." />
-          <button disabled={savingMemory || !newRoomMemory.trim()} className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
-            {savingMemory ? 'Saving...' : 'Save'}
-          </button>
-        </form>
-        {memoryError && <p role="alert" className="mt-2 text-sm text-red-600">{memoryError}</p>}
-      </section>
+              <div className="mt-2 flex flex-wrap">
+                {roomAgents.map((agent) => (
+                  <span key={agent.id} className="agent-chip">
+                    {agent.name}
+                    <button type="button" onClick={() => void handleRemoveAgent(agent.id)} aria-label={'Remove ' + agent.name} className="text-[#929399] hover:text-red-600">×</button>
+                  </span>
+                ))}
+                {roomAgents.length === 0 && <p className="muted-copy">No agents in this room yet.</p>}
+              </div>
+              <div className="mt-3 flex gap-2">
+                <select aria-label="Choose an agent" value={selectedAgent} onChange={(event) => setSelectedAgent(event.target.value)} className="field min-w-0 flex-1 !py-2 !text-xs">
+                  <option value="">Add an agent…</option>
+                  {availableAgents.filter((agent) => !roomAgents.some((member) => member.id === agent.id)).map((agent) => (
+                    <option key={agent.id} value={agent.id}>{agent.name} · {agent.provider}</option>
+                  ))}
+                </select>
+                <button type="button" disabled={!selectedAgent} onClick={() => void handleAddAgent()} className="secondary-button disabled:opacity-40">Add</button>
+              </div>
+              {agentError && <p role="alert" className="error-copy mt-2">{agentError}</p>}
+            </section>
 
-      <div className="flex-1 overflow-y-auto space-y-4 mb-4 border-b">
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            className={`max-w-[80%] p-3 rounded-lg ${
-              m.senderType === 'human' ? 'ml-auto bg-blue-500 text-white' : 'mr-auto bg-gray-200 text-gray-900'
-            }`}
-          >
-            <div className="text-xs font-semibold mb-1 opacity-70">
-              {m.senderType === 'human' ? 'You' : m.senderType === 'agent' ? (roomAgents.find((agent) => agent.id === m.senderId)?.name || availableAgents.find((agent) => agent.id === m.senderId)?.name || 'Agent') : 'System'}
-            </div>
-            <div>{m.content}</div>
+            <section>
+              <h2 className="text-[12px] font-semibold">Room memory</h2>
+              <p className="muted-copy mt-1">Shared notes available to agents in this room.</p>
+              <div className="mt-2 space-y-2">
+                {roomMemories.map((memory) => (
+                  <article key={memory.id} className="rounded-lg border border-[#e7e7eb] bg-white p-3">
+                    <p className="whitespace-pre-wrap text-xs leading-5">{memory.content}</p>
+                    <div className="mt-2 flex items-center justify-between text-[10px] text-[#929399]">
+                      <span>{memory.source} · confidence {Number(memory.confidence).toFixed(2)}</span>
+                      <button type="button" onClick={() => void handleDeleteRoomMemory(memory.id)} className="text-red-600">Delete</button>
+                    </div>
+                  </article>
+                ))}
+                {roomMemories.length === 0 && <p className="muted-copy">No shared notes yet.</p>}
+              </div>
+              <form onSubmit={handleAddRoomMemory} className="mt-3 flex gap-2">
+                <input aria-label="New room memory" value={newRoomMemory} onChange={(event) => setNewRoomMemory(event.target.value)} maxLength={5000} className="field min-w-0 !py-2 !text-xs" placeholder="Add a shared note…" />
+                <button disabled={savingMemory || !newRoomMemory.trim()} className="secondary-button disabled:opacity-40">{savingMemory ? 'Saving…' : 'Save'}</button>
+              </form>
+              {memoryError && <p role="alert" className="error-copy mt-2">{memoryError}</p>}
+            </section>
           </div>
-        ))}
-      </div>
+        </details>
 
-      <form onSubmit={handleSend} className="flex gap-2">
-        <input
-          className="flex-1 px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          placeholder="Type a message..."
-          disabled={sending}
-        />
-        <button
-          disabled={sending || !content.trim()}
-          className="px-5 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-50"
-        >
-          Send
-        </button>
-      </form>
-    </div>
-  );
+        <section className="chat-transcript" aria-label="Conversation">
+          {messages.length === 0 ? (
+            <div className="m-auto max-w-sm py-12 text-center">
+              <div className="empty-state-icon">✳</div>
+              <h2 className="text-[14px] font-semibold">Start the conversation</h2>
+              <p className="muted-copy mt-2">Send a message to the room. Your agents can join when you start the discussion.</p>
+            </div>
+          ) : messages.map((message) => {
+            const isHuman = message.senderType === 'human';
+            const author = isHuman
+              ? 'You'
+              : message.senderType === 'agent'
+                ? (roomAgents.find((agent) => agent.id === message.senderId)?.name || availableAgents.find((agent) => agent.id === message.senderId)?.name || 'Agent')
+                : 'Conclave';
+            return (
+              <article key={message.id} className={`chat-message ${isHuman ? 'chat-message-human' : 'chat-message-agent'}`}>
+                <div className="message-author">{author}</div>
+                <div className="message-bubble">{message.content}</div>
+              </article>
+            );
+          })}
+        </section>
+
+        <div className="chat-composer-wrap">
+          <form onSubmit={handleSend} className="chat-composer">
+            <label className="sr-only" htmlFor="room-message">Message the room</label>
+            <textarea
+              id="room-message"
+              rows={1}
+              value={content}
+              onChange={(event) => setContent(event.target.value)}
+              placeholder="Message your room…"
+              disabled={sending}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
+            />
+            <button aria-label="Send message" className="chat-send" disabled={sending || !content.trim()}>↑</button>
+          </form>
+          <p className="chat-footnote">Conclave brings your agents into one conversation. Enter to send · Shift + Enter for a new line.</p>
+        </div>
+      </div>
+    </AppShell>
+
 }
