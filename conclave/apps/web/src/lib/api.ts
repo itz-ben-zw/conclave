@@ -140,6 +140,64 @@ export async function deleteProviderCredential(
   return apiRequest(`/credentials/${provider}`, { method: 'DELETE' });
 }
 
+export type UsageBudget = {
+  configured: boolean;
+  periodStart: string;
+  monthlyLimitMicroUsd: string | null;
+  spentMicroUsd: string;
+  reservedMicroUsd: string;
+  committedMicroUsd: string;
+  remainingMicroUsd?: string;
+};
+
+export type UsageLedgerEntry = {
+  id: string;
+  eventType: string;
+  provider: string;
+  model: string;
+  roomId: string;
+  agentId: string;
+  attempt: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  totalTokens: number | null;
+  estimatedCostMicroUsd: string;
+  reservedMicroUsd: string;
+  actualCostMicroUsd: string | null;
+  usageStatus: string;
+  pricingCatalogVersion: string | null;
+  createdAt: string;
+};
+
+export type UsageSummary = {
+  periodStart: string;
+  configured: boolean;
+  monthlyLimitMicroUsd: string | null;
+  spentMicroUsd: string;
+  reservedMicroUsd: string;
+  committedMicroUsd: string;
+  recentEntries: UsageLedgerEntry[];
+};
+
+export async function getUsageBudget(): Promise<UsageBudget> {
+  return apiRequest('/usage/budget');
+}
+
+export async function setUsageBudget(monthlyLimitMicroUsd: string): Promise<{
+  configured: boolean;
+  monthlyLimitMicroUsd: string;
+  updatedAt: string;
+}> {
+  return apiRequest('/usage/budget', {
+    method: 'PUT',
+    body: JSON.stringify({ monthlyLimitMicroUsd }),
+  });
+}
+
+export async function getUsageSummary(): Promise<UsageSummary> {
+  return apiRequest('/usage/summary');
+}
+
 export async function getAgents() {
   return apiRequest('/agents');
 }

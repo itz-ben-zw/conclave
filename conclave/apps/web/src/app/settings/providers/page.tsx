@@ -132,6 +132,7 @@ export default function ProviderSettingsPage() {
       <header>
         <Link href="/" className="text-sm font-semibold text-blue-600 hover:underline">← Conclave</Link>
         <h1 className="mt-3 text-3xl font-bold">Provider settings</h1>
+        <Link href="/settings/usage" className="mt-2 inline-block text-sm font-medium text-blue-600 hover:underline">Manage usage budget →</Link>
         <p className="mt-2 max-w-2xl text-gray-600">
           Add your own AI provider keys. Conclave uses the key belonging to the owner of the room when an agent runs.
         </p>
@@ -235,7 +236,7 @@ export default function ProviderSettingsPage() {
 
       <p className="text-xs leading-5 text-gray-500">
         Saving a key only stores it securely. Conclave does not validate the key against the provider until an agent makes a request.
-        Provider usage is billed separately by the provider. You remain responsible for setting spending limits in your provider account.
+        Set a Conclave monthly usage budget on the <Link href="/settings/usage" className="font-medium text-blue-600 hover:underline">usage settings page</Link>. Provider bills are still charged separately by each provider.
       </p>
     </main>
   );

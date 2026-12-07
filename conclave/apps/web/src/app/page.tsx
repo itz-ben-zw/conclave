@@ -60,6 +60,7 @@ export default function Home() {
           <Link href="/agents" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Manage agents</Link>
           <Link href="/memory" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Memory</Link>
           <Link href="/settings/providers" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Provider keys</Link>
+          <Link href="/settings/usage" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Usage &amp; budget</Link>
         </div>
       </div>
 
