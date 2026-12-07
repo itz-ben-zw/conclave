@@ -15,7 +15,10 @@ services:
           name: conclave-preview-db
           property: connectionString
       - key: FRONTEND_URL
-        value: https://conclave-web-preview.onrender.com
+        fromService:
+          name: conclave-web-preview
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
       - key: SESSION_SECRET
         generateValue: true
       - key: CONCLAVE_CREDENTIALS_KEY
@@ -36,7 +39,10 @@ services:
     startCommand: pnpm --filter @conclave/web start
     envVars:
       - key: NEXT_PUBLIC_API_URL
-        value: https://conclave-api-preview.onrender.com
+        fromService:
+          name: conclave-api-preview
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
       - key: NODE_ENV
         value: production
 
