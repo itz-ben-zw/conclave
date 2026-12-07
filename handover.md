@@ -264,6 +264,17 @@ Before or immediately after changing repository visibility to public:
 - Remember that making the repository public exposes its source, branches, tags, issues, pull requests, and commit history to everyone.
 - Do not put local machine paths, personal information, production data, database URLs, generated keys, or private provider responses into this file or other public documentation.
 
+## 11. Temporary Render preview deployment
+
+- A Render Blueprint named **Conclave mobile preview** has been created in the connected Render workspace. Blueprint ID: `exs-dcbbejlg1s2s73baiddg`. It is not yet applied; no Conclave services or database have been created.
+- Blueprint file: repository-root `render.yaml`. It defines two free Frankfurt web services and one free Frankfurt PostgreSQL 17 database. The API service starts the Fastify API and orchestration worker together through `conclave/scripts/start-preview.mjs` to avoid a paid background-worker instance for this temporary test environment.
+- The preview DB is Render Free Postgres: 1 GB, no backups, and it expires after 30 days. It is for temporary testing only, not real user data or production. Render free web services sleep after inactivity and share the workspace's 750 free instance-hours/month.
+- The API uses a production `SameSite=None; Secure` session cookie so credentialed browser requests from the separate web/API origins can work. `FRONTEND_URL` and `NEXT_PUBLIC_API_URL` are wired using Render service environment references to `RENDER_EXTERNAL_URL`, so Render's generated suffixes do not break the URLs.
+- Start script applies the current Prisma schema using `pnpm db:push` before starting API and worker. This is intentionally preview-only. A reviewed migration baseline is still required before production.
+- Render Blueprint plan was generated successfully and contains only free-plan resources. Dashboard review/apply is still required; do not claim deployment exists until the plan is approved and all services are Live.
+- The current CI run for commit `2f395402cb6c6bf73b1cdc35619d0eadd9c191ef` was still running at the time of this note. Check the latest GitHub Actions result before applying the plan.
+- Plan review URL: https://dashboard.render.com/blueprint/exs-dcbbejlg1s2s73baiddg/sync/exe-dcbbet3m8hqs73f10l2g
+
 ---
 
 **Handover rule:** Continue from the real repository state. Do not rebuild Conclave from scratch, do not assume old audit findings are still current, and do not confuse work on an unmerged feature branch with functionality already shipped on `main`.
