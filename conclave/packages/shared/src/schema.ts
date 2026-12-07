@@ -101,5 +101,4 @@ export type UpdateAgentInput = z.infer<typeof UpdateAgentSchema>;
 export type AddRoomAgentInput = z.infer<typeof AddRoomAgentSchema>;
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
 export type CreateMemoryInput = z.infer<typeof CreateMemorySchema>;
-export type MemoryKind = z.infer<typeof MemoryKindSchema>;
 export type UpdateUserMemorySettingsInput = z.infer<typeof UpdateUserMemorySettingsSchema>;
