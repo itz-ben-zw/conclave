@@ -5,8 +5,8 @@
 **Last inspected:** 2026-12-07  
 **Repository:** https://github.com/itz-ben-zw/conclave  
 **Default branch:** `main`  
-**Main HEAD at this update:** `f1f9d46c010501ddd5f683b8842bf6ac7ddd1ea4`  
-**Latest application merge:** `16ae4b13fc5eef8817350e6b0f5821da68f99955`  
+**Main HEAD at this update:** `d435f3aa5a85ab3a029f5d75cf0b0857fc8effd9`  
+**Latest application merge:** `d435f3aa5a85ab3a029f5d75cf0b0857fc8effd9`  
 **Project status:** Active development; repository is public; not production-ready.
 
 ---
@@ -25,7 +25,9 @@ The current foundation supports:
 - OpenAI, Google Gemini, and Anthropic provider adapters.
 - Per-user provider API keys encrypted at rest, with a provider-key settings screen.
 - Per-user monthly usage budgets, provider-attempt ledger, and usage settings screen.
-- Agent-private, user, and room-shared memory records.
+- Agent-private, user, and room-shared memory records with structured metadata.
+- Per-user memory controls, per-agent read grants/denials, and bounded lexical relevance-ranked memory context.
+- A user-facing `/memory` page for memory opt-out, prompt limits, default retention, visibility, and read permissions.
 - Persisted room events delivered to the browser over Server-Sent Events (SSE).
 - A separate worker process for autonomous turns.
 
@@ -137,13 +139,14 @@ The current application mainline includes the following engineering work:
 - **Worker recovery:** successful provider responses are journalled on `AgentRun` before final message persistence, then cleared after commit. This narrows the duplicate-call window, but does not guarantee exactly-once provider execution or billing.
 - **Provider credentials:** `ProviderCredential` stores user-owned credentials encrypted with AES-256-GCM. User ID and provider are bound as authenticated associated data. API and worker require the same `CONCLAVE_CREDENTIALS_KEY`.
 - **Usage accounting:** each paid provider attempt is preflighted against a configured monthly budget and recorded in an append-only ledger. Unknown attempts stay reserved until owner reconciliation. Costs are integer micro-USD based on a versioned exact-model price snapshot.
-- **Web settings:** `/settings/providers` manages saved provider-key metadata and credential updates; `/settings/usage` configures monthly budgets and shows current-month usage.
+- **Web settings:** `/settings/providers` manages saved provider-key metadata and credential updates; `/settings/usage` configures monthly budgets and shows current-month usage; `/memory` manages user memories and memory privacy settings.
+- **Memory privacy:** the worker excludes private memories, respects user memory opt-out, enforces per-agent read grants/denials, ranks eligible memories lexically, and caps injected context. Automatic capture remains disabled; agent write grants are unsupported.
 
 The technical audit at `conclave/docs/development/PHASE-1-TECHNICAL-BASELINE.md` records an earlier audited commit (`3ece1ac7...`). Treat it as a historical findings register, not an unquestioned description of current source. Re-check each finding against the branch being changed.
 
 ## 6. Merged roadmap work and remaining branches
 
-The following Phase 2 pull requests are already merged into `main`:
+The following roadmap pull requests are merged into `main`:
 
 | PR | Shipped work | Merge commit |
 |---|---|---|
@@ -151,14 +154,15 @@ The following Phase 2 pull requests are already merged into `main`:
 | [#16](https://github.com/itz-ben-zw/conclave/pull/16) | Per-user provider credential encryption and authenticated credential routes | `7c91259dbca6f42578457347fc1cacee18a83c86` |
 | [#18](https://github.com/itz-ben-zw/conclave/pull/18) | Monthly budget enforcement, provider-attempt ledger, reconciliation, and versioned pricing | `f54282818284668b10d0c21ff86bf0fe85ba4332` |
 | [#20](https://github.com/itz-ben-zw/conclave/pull/20) | Provider-key and usage-budget settings screens | `16ae4b13fc5eef8817350e6b0f5821da68f99955` |
+| [#21](https://github.com/itz-ben-zw/conclave/pull/21) | Structured memory, privacy controls, per-agent read permissions, ranked retrieval, and Memory settings UI | `d435f3aa5a85ab3a029f5d75cf0b0857fc8effd9` |
 
-All four PRs were merged on 2026-12-07. The current `main` default branch is public. Check GitHub for the latest head and CI state before making further changes.
+All five PRs were merged on 2026-12-07. The repository is public and `main` is the default branch. Refresh the live head and CI before changing code.
 
-### Phase 3 memory-intelligence branch
+### Historical Phase 3 branch
 
-The branch `phase-3/memory-intelligence` is the main remaining feature branch worth reviewing. As checked after the Phase 2 merges, it is **diverged from current main: 11 commits ahead and 25 commits behind**. Its changed paths include the memory API, memory integration tests, worker memory retrieval, the Prisma schema, shared schemas/types, and CI workflow.
+The old `phase-3/memory-intelligence` branch was the source of the memory feature, but it was **not** merged directly. Its portable changes were ported to a new branch based on current `main`, reviewed, tested, and merged as PR #21. The feature branch used for that work was `phase-3/memory-intelligence-mainline`.
 
-That branch contains a lexical memory ranking/retrieval module using query-term overlap, importance, confidence, and recency. It is not semantic/vector retrieval. Do not merge the old branch directly or overwrite current Prisma schema/worker code: it predates the merged credential and usage-budget features. The correct next engineering step is to rebase or port the memory changes onto a fresh branch from current `main`, then reconcile the schema and orchestrator changes carefully and add regression tests.
+Do not revive or merge the old `phase-3/memory-intelligence` branch wholesale. It predates the credential-encryption and usage-budget merges and has divergent Prisma/worker code. Current memory functionality is already in `main`.
 
 Other branches such as `fix/sse-lossless-cursor`, `fix/atomic-room-run-transitions`, `fix/durable-provider-response-recovery`, and `master` are historical/diverged lines. Compare before reusing; do not make one of them the new base.
 
@@ -166,8 +170,9 @@ Useful commands after cloning:
 
 ```bash
 git fetch origin --prune
-git log --oneline --left-right origin/main...origin/phase-3/memory-intelligence
-git diff --stat origin/main...origin/phase-3/memory-intelligence
+git status --short
+git log -8 --oneline origin/main
+git branch -r
 ```
 
 ## 7. Current product surface
@@ -179,6 +184,15 @@ git diff --stat origin/main...origin/phase-3/memory-intelligence
 - `DELETE /api/v1/credentials/:provider` removes the signed-in user's key.
 - The web interface is `/settings/providers`.
 - Secrets are never returned to the browser after saving. The API and worker decrypt owner-scoped records server-side when needed.
+
+### Memory privacy and retrieval
+
+- `GET/PATCH /api/v1/users/me/memory-settings` reads/updates user memory injection, prompt limits, and default retention.
+- `GET /api/v1/users/me/memory-permissions`, `PUT /api/v1/users/me/memory-permissions/:agentId`, and `DELETE /api/v1/users/me/memory-permissions/:agentId` manage per-user, per-agent read overrides.
+- The web interface is `/memory`; new user memories default to private.
+- The worker retrieves eligible memories through lexical term-overlap ranking, with importance, confidence, and recency used in ranking and bounded prompt context.
+- Private memories are not injected. User-level memory opt-out disables memory injection. Explicit per-agent allow/deny rules are applied.
+- Automatic memory extraction remains disabled and is not implemented. Agent write grants are not supported; validation constrains `canWrite` to false. Retrieval is not semantic/vector search.
 
 ### Usage and budget
 
@@ -200,8 +214,8 @@ Verify each item against the chosen branch before implementing, because some may
 - Google OAuth is not implemented.
 - Email verification and password recovery are not implemented.
 - Automatic memory extraction is not implemented.
-- Current main memory retrieval is based on recent records rather than semantic/vector search. The Phase 3 branch adds lexical ranking, not embeddings/vector search.
-- Memory permissions/settings require further enforcement and verification; inspect the Phase 3 branch before assuming its state.
+- Current main memory retrieval is lexical relevance ranking, not semantic/vector search.
+- Automatic memory extraction is disabled and not implemented. Agent write grants are unsupported. Memory CRUD remains manual; memory settings and read permissions have a user-facing `/memory` interface.
 
 ### Security, reliability, and operations
 - API rate limiting and authentication throttling remain process-local. A multi-instance deployment needs a shared limiter such as Redis/Valkey.
@@ -222,7 +236,7 @@ Verify each item against the chosen branch before implementing, because some may
 1. Inspect `git status`, current branch, and HEAD before editing. Do not overwrite uncommitted user work.
 2. Read `conclave/AGENTS.md`, `conclave/README.md`, and `conclave/DESIGN.md`.
 3. Refresh GitHub PRs and workflow runs. Treat this file's branch/CI notes as a dated snapshot.
-4. The next substantial roadmap item is to port/rebase `phase-3/memory-intelligence` onto current `main`, carefully reconciling schema and worker changes. Do not merge the old branch blindly or force-push.
+4. The next substantial roadmap item is production hardening: establish a reviewed Prisma migration baseline, replace process-local rate limiting for multi-instance deployments, add observability and alerting, and rehearse backup/restore. Do not start by rewriting the architecture or reviving already-merged feature branches.
 5. Trace a change end-to-end across UI, API validation, ownership checks, database, worker/provider behavior, and SSE events where relevant.
 6. Make small changes and add regression tests. Prefer PostgreSQL integration tests for concurrency and ownership guarantees.
 7. Run the checks that apply, inspect their actual output, and state exactly what passed or was blocked. Never claim to have run browser checks, migrations, tests, or deployment if you did not.
