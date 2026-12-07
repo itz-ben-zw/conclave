@@ -12,11 +12,13 @@ on:
       - fix/phase-2-foundation
       - fix/conclave-mainline
       - 'phase-2/**'
+      - 'phase-3/**'
   pull_request:
     branches:
       - main
       - master
       - 'phase-2/**'
+      - 'phase-3/**'
 
 jobs:
   verify:

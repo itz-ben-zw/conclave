@@ -88,7 +88,8 @@ The API integration tests require a reachable PostgreSQL database. CI provisions
 - Per-user provider credentials encrypted at rest with AES-256-GCM; API and worker use owner-scoped credentials.
 - Provider-key settings UI to save, replace, and remove credentials without returning saved secrets to the browser.
 - Persistent agent-private, user and room-shared memories with management UI.
-- Memory expiry, source and confidence metadata.
+- Structured memory kind, importance, confidence, source, expiry and last-used metadata.
+- Per-user memory controls, retention defaults, agent-specific read grants, and bounded relevance-ranked memory context for agent turns.
 - Persisted room events delivered over SSE, with deterministic keyset pagination and reconnect handling.
 - Worker room leases, run-generation fencing and durable journaling of successful provider responses before message persistence.
 - Per-user monthly usage budgets with preflight reservations, append-only provider-attempt accounting, and owner-scoped reconciliation for uncertain charges.
@@ -113,6 +114,10 @@ All of these routes require an authenticated session.
 - `PUT /api/v1/credentials/:provider`: save or replace a provider API key.
 - `DELETE /api/v1/credentials/:provider`: remove the current user's provider key.
 
+**Memory privacy and controls**
+- `GET /api/v1/users/me/memory-settings` and `PATCH /api/v1/users/me/memory-settings` read/update retention and prompt limits. Automatic capture remains disabled.
+- `GET /api/v1/users/me/memory-permissions`, `PUT /api/v1/users/me/memory-permissions/:agentId`, and `DELETE /api/v1/users/me/memory-permissions/:agentId` manage user-to-agent read grants.
+
 **Usage and budget**
 - `GET /api/v1/usage/pricing`: exact-model pricing catalogue and official source links.
 - `GET /api/v1/usage/budget`: current UTC-month budget and balances.
@@ -124,7 +129,8 @@ All of these routes require an authenticated session.
 
 - Google OAuth, email verification and password recovery are not implemented.
 - API requests are limited to 120 per minute per authenticated user or unauthenticated IP. Both the API limiter and authentication throttling are process-local; multi-instance production deployments need a shared Redis-backed limiter.
-- Memory management UI is manual. Automatic memory extraction and semantic/vector search are not implemented.
+- Memory management remains manual. Automatic memory extraction is disabled and not implemented; retrieval is lexical relevance ranking rather than semantic/vector search.
+- Memory settings and agent read permissions are exposed through authenticated APIs; a dedicated memory-settings UI remains a follow-up. Agent write grants are not supported.
 - Provider-response journaling narrows the duplicate-billing recovery gap, but cannot guarantee exactly-once provider billing. A crash or database failure before the response journal commits can still result in another provider call. Provider-specific idempotency guarantees must be assessed separately.
 - Usage budgets enforce Conclave's preflight cost estimates, not provider-side hard spending limits or exact invoice totals. Tokenization, hidden overhead, pricing changes, and unrepresented billing dimensions can cause provider invoices to differ.
 - The database is currently managed with `prisma db push`. A reviewed migration baseline is required before production deployment.

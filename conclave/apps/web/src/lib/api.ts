@@ -232,12 +232,72 @@ export async function removeAgentFromRoom(roomId: string, agentId: string) {
   });
 }
 
+export type UserMemorySettings = {
+  memoriesEnabled: boolean;
+  autoCaptureEnabled: false;
+  maxPromptMemories: number;
+  maxPromptCharacters: number;
+  defaultRetentionDays: number | null;
+  updatedAt: string;
+};
+
+export type MemoryPermission = {
+  id: string;
+  agentId: string;
+  userId: string;
+  canRead: boolean;
+  canWrite: false;
+  createdAt: string;
+  agent?: {
+    id: string;
+    name: string;
+    provider: string;
+    model: string;
+    ownerId: string;
+  };
+};
+
+export async function getUserMemorySettings(): Promise<UserMemorySettings> {
+  return apiRequest('/users/me/memory-settings');
+}
+
+export async function updateUserMemorySettings(data: {
+  memoriesEnabled?: boolean;
+  maxPromptMemories?: number;
+  maxPromptCharacters?: number;
+  defaultRetentionDays?: number | null;
+}): Promise<UserMemorySettings> {
+  return apiRequest('/users/me/memory-settings', {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function getMemoryPermissions(): Promise<MemoryPermission[]> {
+  return apiRequest('/users/me/memory-permissions');
+}
+
+export async function setMemoryPermission(agentId: string, canRead: boolean): Promise<MemoryPermission> {
+  return apiRequest(`/users/me/memory-permissions/${encodeURIComponent(agentId)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ canRead, canWrite: false }),
+  });
+}
+
+export async function deleteMemoryPermission(agentId: string): Promise<{ ok: boolean }> {
+  return apiRequest(`/users/me/memory-permissions/${encodeURIComponent(agentId)}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function getUserMemories() {
   return apiRequest('/users/me/memories');
 }
 
 export async function createUserMemory(data: {
   content: string;
+  kind?: 'context' | 'preference' | 'fact' | 'goal' | 'project' | 'instruction';
+  importance?: number;
   visibility: 'private' | 'agents' | 'all';
   confidence?: number;
   source?: string;
