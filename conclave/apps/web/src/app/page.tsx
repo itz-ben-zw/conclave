@@ -1,110 +1,119 @@
 'use client';
 
-import { getRooms, createRoom, signOut } from '@/lib/api';
+import { getRooms, createRoom } from '@/lib/api';
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { AppShell } from '@/components/app-shell';
+
+type Room = {
+  id: string;
+  title: string;
+  status?: string;
+  members?: Array<unknown>;
+  autonomousEnabled?: boolean;
+};
 
 export default function Home() {
   const router = useRouter();
-  const [rooms, setRooms] = React.useState<any[]>([]);
+  const [rooms, setRooms] = React.useState<Room[]>([]);
   const [title, setTitle] = React.useState('');
   const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState('');
 
   React.useEffect(() => {
-    loadRooms();
+    void loadRooms();
   }, []);
 
   async function loadRooms() {
     try {
       const data = await getRooms();
-      setRooms(data);
+      setRooms(data as Room[]);
     } catch (err) {
       if (err instanceof Error && err.message === 'Not authenticated') {
         router.replace('/login');
         return;
       }
-      console.error(err);
+      setError(err instanceof Error ? err.message : 'Could not load your chats');
     }
   }
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (!title.trim()) return;
     setLoading(true);
+    setError('');
     try {
-      const room = await createRoom({ title });
-      setRooms([room, ...rooms]);
+      const room = await createRoom({ title: title.trim() });
+      setRooms((current) => [room as Room, ...current]);
       setTitle('');
+      router.push(`/rooms/${(room as Room).id}`);
     } catch (err) {
-      console.error(err);
+      setError(err instanceof Error ? err.message : 'Could not create a chat');
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="max-w-4xl mx-auto p-6">
-      <div className="mb-2 flex items-center justify-between">
-        <h1 className="text-3xl font-bold">Conclave</h1>
-        <button
-          onClick={async () => { await signOut(); router.replace('/login'); }}
-          className="rounded-lg border px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
-        >
-          Sign out
-        </button>
-      </div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-gray-600">Multi-agent AI social and collaboration platform</p>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Link href="/agents" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Manage agents</Link>
-          <Link href="/memory" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Memory</Link>
-          <Link href="/settings/providers" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Provider keys</Link>
-          <Link href="/settings/usage" className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">Usage &amp; budget</Link>
-        </div>
-      </div>
+    <AppShell active="rooms" title="Chats">
+      <section className="page-heading">
+        <div className="eyebrow">Your workspace</div>
+        <h1 className="page-title">Good conversations start here.</h1>
+        <p className="page-subtitle">Bring your AI agents into one room and think things through together.</p>
+      </section>
 
-      <form onSubmit={handleCreate} className="flex gap-2 mb-8">
-        <input
-          className="flex-1 px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Room name..."
-        />
-        <button
-          disabled={loading}
-          className="px-5 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-50"
-        >
-          Create room
-        </button>
-      </form>
+      <section className="panel p-4 sm:p-5 mb-8">
+        <form onSubmit={handleCreate} className="flex flex-col gap-3 sm:flex-row">
+          <label className="sr-only" htmlFor="new-room-title">New chat name</label>
+          <input
+            id="new-room-title"
+            className="field flex-1"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            maxLength={120}
+            placeholder="Start a new conversation..."
+          />
+          <button className="primary-button" disabled={loading || !title.trim()}>
+            {loading ? 'Creating…' : '＋ New chat'}
+          </button>
+        </form>
+        {error && <p role="alert" className="error-copy mt-3">{error}</p>}
+      </section>
+
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="text-[13px] font-semibold tracking-tight">Recent conversations</h2>
+        <span className="muted-copy">{rooms.length} {rooms.length === 1 ? 'chat' : 'chats'}</span>
+      </div>
 
       {rooms.length === 0 ? (
-        <p className="text-gray-500">No rooms yet. Create one to get started.</p>
+        <section className="panel empty-state">
+          <div className="empty-state-icon">✳</div>
+          <h3 className="text-[14px] font-semibold">Your first room is waiting</h3>
+          <p className="muted-copy mt-2">Create a chat, invite your agents, and let the conversation unfold.</p>
+        </section>
       ) : (
-        <div className="space-y-3">
+        <div className="room-list">
           {rooms.map((room) => (
-            <div
-              key={room.id}
-              className="flex items-center justify-between p-4 bg-white border rounded-lg hover:bg-gray-50 cursor-pointer"
-              onClick={() => {
-                // navigate to room
-                window.location.href = `/rooms/${room.id}`;
-              }}
-            >
-              <div>
-                <div className="font-medium">{room.title}</div>
-                <div className="text-sm text-gray-500">
-                  {room.status} • {room.members?.length || 0} participants
-                </div>
+            <Link key={room.id} href={`/rooms/${room.id}`} className="panel room-row">
+              <div className="min-w-0">
+                <div className="room-name truncate">{room.title}</div>
+                <div className="room-meta">{room.members?.length || 0} participants · {room.status || 'Ready'}</div>
               </div>
-              <span className="text-xs px-2 py-1 bg-gray-100 rounded">
-                {room.autonomousEnabled ? 'Autonomous' : 'Manual'}
-              </span>
-            </div>
+              <div className="flex items-center gap-3 shrink-0">
+                {room.autonomousEnabled && <span className="room-pill">Autonomous</span>}
+                <span aria-hidden="true" className="text-[#a1a1a6] text-lg">›</span>
+              </div>
+            </Link>
           ))}
         </div>
       )}
-    </div>
+
+      <div className="mt-9 flex flex-wrap gap-x-5 gap-y-2">
+        <Link href="/agents" className="muted-copy hover:text-[#1d1d1f]">Manage agents ↗</Link>
+        <Link href="/settings/providers" className="muted-copy hover:text-[#1d1d1f]">Provider keys ↗</Link>
+        <Link href="/settings/usage" className="muted-copy hover:text-[#1d1d1f]">Usage & budget ↗</Link>
+      </div>
+    </AppShell>
   );
 }
