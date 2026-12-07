@@ -47,6 +47,35 @@ describe('AnthropicProvider', () => {
     );
   });
 
+  it('preserves partial usage without inventing missing output tokens', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers({ 'request-id': 'req_partial_usage' }),
+      json: async () => ({
+        id: 'msg_partial_usage',
+        content: [{ type: 'text', text: 'Partial usage' }],
+        usage: { input_tokens: 15 },
+      }),
+    }));
+
+    const provider = new AnthropicProvider({ provider: 'anthropic', apiKey: 'test-key' });
+    const result = await provider.generate({
+      provider: 'anthropic',
+      model: 'claude-sonnet-4-5',
+      systemPrompt: null,
+      idempotencyKey: 'test-partial-usage',
+      messages: [{ role: 'user', content: 'Hello' }],
+    });
+
+    expect(result.tokenUsage).toEqual({
+      inputTokens: 15,
+      outputTokens: undefined,
+      totalTokens: undefined,
+    });
+  });
+
   it('surfaces provider HTTP errors', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: false,
