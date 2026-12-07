@@ -5,7 +5,7 @@
  * intentionally unsupported: callers must not interpret missing pricing as
  * free usage. Update the version whenever a rate or supported model changes.
  */
-export const PRICING_CATALOG_VERSION = '2026-12-03';
+export const PRICING_CATALOG_VERSION = '2026-12-07';
 
 export type BillableProvider = 'openai' | 'gemini' | 'anthropic';
 
@@ -59,6 +59,13 @@ const catalog: readonly ModelPricing[] = [
     inputRateMicroUsdPerMillion: 300_000,
     outputRateMicroUsdPerMillion: 2_500_000,
     sourceUrl: 'https://ai.google.dev/gemini-api/docs/pricing',
+  },
+  {
+    provider: 'anthropic',
+    model: 'claude-sonnet-4-6',
+    inputRateMicroUsdPerMillion: 3_000_000,
+    outputRateMicroUsdPerMillion: 15_000_000,
+    sourceUrl: 'https://platform.claude.com/docs/en/about-claude/pricing',
   },
   {
     provider: 'anthropic',

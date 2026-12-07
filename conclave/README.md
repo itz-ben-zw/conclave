@@ -41,7 +41,7 @@ Run these commands from the inner `conclave/` project directory:
    - `CONCLAVE_CREDENTIALS_KEY`: a base64-encoded 32-byte key generated with the command in `.env.example`. The API and worker refuse to start without a valid key.
    - `FRONTEND_URL=http://localhost:3000`.
    - `NEXT_PUBLIC_API_URL=http://localhost:3001`.
-   - Configure provider API keys per user through the authenticated credentials API. Do not put provider keys in shared server environment variables.
+   - Provider API keys are saved per user through the authenticated credentials API. Do not put real provider keys in shared server environment variables.
 
 4. Generate the Prisma client and create/update the development schema:
 
@@ -71,9 +71,9 @@ The workspace runner loads the root `.env` and passes the variables to all three
 | `pnpm test` | Run unit tests |
 | `pnpm db:generate` | Generate Prisma client |
 | `pnpm db:push` | Apply the current Prisma schema to the configured database |
-| `pnpm --filter @conclave/api test:integration` | Run PostgreSQL-backed authentication and tenant-isolation tests |
+| `pnpm --filter @conclave/api test:integration` | Run PostgreSQL-backed API integration tests |
 
-The API integration tests require a reachable PostgreSQL database. CI provisions a disposable PostgreSQL service, applies the schema, runs a database smoke test, runs authentication and cross-user tenant-isolation tests, then runs the unit tests and builds.
+The API integration tests require a reachable PostgreSQL database. CI provisions a disposable PostgreSQL service, applies the schema, runs a database smoke test, runs API integration tests, runs unit tests and builds the applications.
 
 ## Current capabilities
 
@@ -88,22 +88,38 @@ The API integration tests require a reachable PostgreSQL database. CI provisions
 - Per-user provider credentials encrypted at rest with AES-256-GCM; API and worker use owner-scoped credentials.
 - Persistent agent-private, user and room-shared memories with management UI.
 - Memory expiry, source and confidence metadata.
-- Persisted room events delivered over SSE.
-- Worker room leases and turn recovery.
+- Persisted room events delivered over SSE, with deterministic keyset pagination and reconnect handling.
+- Worker room leases, run-generation fencing and durable journaling of successful provider responses before message persistence.
 - Per-user monthly usage budgets with preflight reservations, append-only provider-attempt accounting, and owner-scoped reconciliation for uncertain charges.
-- Versioned standard text-token pricing estimates with integer micro-USD accounting; unknown models and unsupported billing modes fail closed.
+- A versioned exact-model text-token pricing catalogue, integer micro-USD accounting, and fail-closed handling for unknown models.
 - Bounded provider retries for transient rate-limit, server and network failures, with up to three attempts and 5s/15s backoff.
+
+## Usage and provider APIs
+
+All of these routes require an authenticated session.
+
+**Provider credentials**
+- `GET /api/v1/credentials`: list saved provider names and timestamps, never the secret.
+- `PUT /api/v1/credentials/:provider`: save or replace a provider API key.
+- `DELETE /api/v1/credentials/:provider`: remove the current user's provider key.
+
+**Usage and budget**
+- `GET /api/v1/usage/pricing`: exact-model pricing catalogue and official source links.
+- `GET /api/v1/usage/budget`: current UTC-month budget and balances.
+- `PUT /api/v1/usage/budget`: configure the monthly limit as an integer micro-USD string.
+- `GET /api/v1/usage/summary` and `GET /api/v1/usage/ledger`: owner-scoped usage history.
+- `POST /api/v1/usage/attempts/:attemptKey/reconcile`: manually reconcile an unknown attempt after checking provider billing evidence.
 
 ## Important limitations
 
+- The credential and usage APIs are implemented, but a dedicated web settings interface for managing provider keys and monthly budgets is still outstanding.
 - Google OAuth, email verification and password recovery are not implemented.
 - API requests are limited to 120 per minute per authenticated user or unauthenticated IP. Both the API limiter and authentication throttling are process-local; multi-instance production deployments need a shared Redis-backed limiter.
 - Memory management UI is manual. Automatic memory extraction and semantic/vector search are not implemented.
-- Existing memory retrieval is still based on recent records rather than relevance ranking; memory permission records and memory settings are not yet fully enforced.
-- Transient provider failures are retried up to three times with 5s and 15s backoff. Authentication/configuration errors fail immediately.
-- The worker persists each completed turn transactionally, but an external provider call can be repeated if a worker crashes after the provider responds and before the database transaction commits.
+- Provider-response journaling narrows the duplicate-billing recovery gap, but cannot guarantee exactly-once provider billing. A crash or database failure before the response journal commits can still result in another provider call. Provider-specific idempotency guarantees must be assessed separately.
+- Usage budgets enforce Conclave's preflight cost estimates, not provider-side hard spending limits or exact invoice totals. Tokenization, hidden overhead, pricing changes, and unrepresented billing dimensions can cause provider invoices to differ.
 - The database is currently managed with `prisma db push`. A reviewed migration baseline is required before production deployment.
-- Usage budgets enforce Conclave's preflight estimates, not provider-side billing limits or exact invoice amounts. Tokenization and unrepresented billing dimensions can cause provider invoices to differ.
-- Per-user quotas beyond the monthly AI usage budget, production monitoring, backups, reviewed database migrations and deployment hardening remain outstanding.
+- Per-user quotas beyond the monthly AI usage budget, production monitoring, backups, migration review, and deployment hardening remain outstanding.
+- PostgreSQL-backed CI tests do not replace load, multi-worker stress, browser, accessibility or production recovery testing.
 
 Do not deploy this branch to production until the remaining security, migration, runtime and operational work has been completed.

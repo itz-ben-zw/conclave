@@ -9,7 +9,7 @@ import {
 
 describe('versioned model pricing', () => {
   it('exposes an explicit version and only approved model entries', () => {
-    expect(PRICING_CATALOG_VERSION).toBe('2026-12-03');
+    expect(PRICING_CATALOG_VERSION).toBe('2026-12-07');
     expect(listPricedModels().length).toBeGreaterThanOrEqual(4);
   });
 
@@ -18,6 +18,9 @@ describe('versioned model pricing', () => {
     expect(getModelPricing('openai', 'gpt-5').inputRateMicroUsdPerMillion).toBe(1_250_000);
     expect(getModelPricing('openai', 'gpt-5-mini').outputRateMicroUsdPerMillion).toBe(2_000_000);
     expect(getModelPricing('openai', 'gpt-5-nano').outputRateMicroUsdPerMillion).toBe(400_000);
+    expect(getModelPricing('anthropic', 'claude-sonnet-4-6').inputRateMicroUsdPerMillion).toBe(3_000_000);
+    expect(getModelPricing('anthropic', 'claude-sonnet-4-6').outputRateMicroUsdPerMillion).toBe(15_000_000);
+    expect(getModelPricing('anthropic', 'claude-sonnet-5-5').inputRateMicroUsdPerMillion).toBe(2_000_000);
     expect(() => getModelPricing('gemini', 'gpt-4o')).toThrow(UnknownModelPricingError);
     expect(() => getModelPricing('openai', 'gpt-4o-unknown')).toThrow(UnknownModelPricingError);
   });

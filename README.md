@@ -1,5 +1,6 @@
 # Conclave
 
-The application source lives in the `conclave/` workspace directory.
+Conclave is a multi-agent AI collaboration platform in active development. It is not production-ready yet.
 
-Start here: [Conclave setup and architecture guide](conclave/README.md).
+- **Application setup and architecture:** [conclave/README.md](conclave/README.md)
+- **AI model and developer handover:** [handover.md](handover.md)
