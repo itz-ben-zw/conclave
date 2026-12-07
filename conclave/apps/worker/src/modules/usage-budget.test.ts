@@ -61,7 +61,7 @@ describe('worker usage budget adapter', () => {
       userId: 'user-1',
       model: 'gpt-4o',
       estimatedCostMicroUsd: 7_500n,
-      pricingCatalogVersion: '2026-12-03',
+      pricingCatalogVersion: '2026-12-07',
       inputRateMicroUsdPerMillion: 2_500_000n,
       outputRateMicroUsdPerMillion: 10_000_000n,
     }));
