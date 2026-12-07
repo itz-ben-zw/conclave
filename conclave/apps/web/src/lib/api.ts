@@ -296,6 +296,8 @@ export async function getUserMemories() {
 
 export async function createUserMemory(data: {
   content: string;
+  kind?: 'context' | 'preference' | 'fact' | 'goal' | 'project' | 'instruction';
+  importance?: number;
   visibility: 'private' | 'agents' | 'all';
   confidence?: number;
   source?: string;
