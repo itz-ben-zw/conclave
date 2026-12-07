@@ -126,6 +126,12 @@ All of these routes require an authenticated session.
 - `GET /api/v1/usage/summary` and `GET /api/v1/usage/ledger`: owner-scoped usage history.
 - `POST /api/v1/usage/attempts/:attemptKey/reconcile`: manually reconcile an unknown attempt after checking provider billing evidence.
 
+## Temporary phone-testing preview
+
+The repository root contains a Render Blueprint for a temporary preview environment. It provisions a Next.js web service, a Fastify API plus orchestration worker process, and PostgreSQL. The Blueprint is configured for free plans in Frankfurt.
+
+**Important:** Render Free Postgres expires after 30 days, has no backups, and is not suitable for real user data or production. Free web services can sleep when idle. The combined API/worker process is a cost-saving preview arrangement, not the recommended production topology. Apply the Blueprint only after reviewing its plan in Render.
+
 ## Important limitations
 
 - Google OAuth, email verification and password recovery are not implemented.
