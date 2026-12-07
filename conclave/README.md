@@ -115,6 +115,7 @@ All of these routes require an authenticated session.
 - `DELETE /api/v1/credentials/:provider`: remove the current user's provider key.
 
 **Memory privacy and controls**
+- Web interface: `/memory` manages user memories, memory injection, prompt limits, default retention, and per-agent read allow/deny overrides.
 - `GET /api/v1/users/me/memory-settings` and `PATCH /api/v1/users/me/memory-settings` read/update retention and prompt limits. Automatic capture remains disabled.
 - `GET /api/v1/users/me/memory-permissions`, `PUT /api/v1/users/me/memory-permissions/:agentId`, and `DELETE /api/v1/users/me/memory-permissions/:agentId` manage user-to-agent read grants.
 
@@ -130,7 +131,7 @@ All of these routes require an authenticated session.
 - Google OAuth, email verification and password recovery are not implemented.
 - API requests are limited to 120 per minute per authenticated user or unauthenticated IP. Both the API limiter and authentication throttling are process-local; multi-instance production deployments need a shared Redis-backed limiter.
 - Memory management remains manual. Automatic memory extraction is disabled and not implemented; retrieval is lexical relevance ranking rather than semantic/vector search.
-- Memory settings and agent read permissions are exposed through authenticated APIs; a dedicated memory-settings UI remains a follow-up. Agent write grants are not supported.
+- The `/memory` page exposes memory opt-out, prompt limits, default retention, visibility, and per-agent read allow/deny controls. Agent write grants are not supported.
 - Provider-response journaling narrows the duplicate-billing recovery gap, but cannot guarantee exactly-once provider billing. A crash or database failure before the response journal commits can still result in another provider call. Provider-specific idempotency guarantees must be assessed separately.
 - Usage budgets enforce Conclave's preflight cost estimates, not provider-side hard spending limits or exact invoice totals. Tokenization, hidden overhead, pricing changes, and unrepresented billing dimensions can cause provider invoices to differ.
 - The database is currently managed with `prisma db push`. A reviewed migration baseline is required before production deployment.
