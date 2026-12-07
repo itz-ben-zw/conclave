@@ -551,7 +551,7 @@ describe('runOrchestrationCycle', () => {
 
     await runOrchestrationCycle(roomRunId);
 
-    const systemPrompt = mockCreate.mock.calls[0][0].systemPrompt as string;
+    const systemPrompt = mockCreate.mock.calls[0]![0].systemPrompt as string;
     expect(systemPrompt).toContain('ALL_CANARY');
     expect(systemPrompt).not.toContain('PRIVATE_CANARY');
     expect(systemPrompt).not.toContain('AGENTS_CANARY');
@@ -588,7 +588,7 @@ describe('runOrchestrationCycle', () => {
 
     await runOrchestrationCycle(roomRunId);
 
-    expect(mockCreate.mock.calls[0][0].systemPrompt).toContain('GRANTED_CANARY');
+    expect(mockCreate.mock.calls[0]![0].systemPrompt).toContain('GRANTED_CANARY');
   });
 
   it('honors an explicit read denial even for broad user-memory visibility', async () => {
@@ -620,7 +620,7 @@ describe('runOrchestrationCycle', () => {
 
     await runOrchestrationCycle(roomRunId);
 
-    expect(mockCreate.mock.calls[0][0].systemPrompt).not.toContain('DENIED_CANARY');
+    expect(mockCreate.mock.calls[0]![0].systemPrompt).not.toContain('DENIED_CANARY');
   });
 
   it('disables all memory injection when the user turns memory off', async () => {
@@ -651,7 +651,7 @@ describe('runOrchestrationCycle', () => {
 
     await runOrchestrationCycle(roomRunId);
 
-    expect(mockCreate.mock.calls[0][0].systemPrompt).not.toContain('DISABLED_CANARY');
+    expect(mockCreate.mock.calls[0]![0].systemPrompt).not.toContain('DISABLED_CANARY');
   });
 
   it('uses the room response-token limit', async () => {
