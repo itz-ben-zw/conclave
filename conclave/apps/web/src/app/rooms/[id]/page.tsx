@@ -153,7 +153,7 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
           <div className="min-w-0">
             <div className="eyebrow">Shared room</div>
             <h1 className="chat-title mt-1 truncate">{roomTitle}</h1>
-            <p className="chat-subtitle">{roomAgents.length} AI participants · {status?.status || 'Connecting'}</p>
+            <p className="chat-subtitle">{roomAgents.length} AI {roomAgents.length === 1 ? 'participant' : 'participants'} · {status?.status || 'Connecting'}</p>
           </div>
           <div className="chat-tools">
             <button disabled={roomAgents.length === 0} onClick={async () => { await startRoom(roomId); void loadStatus(); }} className="primary-button !py-2 !px-3">Start</button>
@@ -164,7 +164,7 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
         </header>
 
         <details className="chat-details">
-          <summary>Participants and room memory · {roomAgents.length} agents · {roomMemories.length} notes</summary>
+          <summary>Participants and room memory · {roomAgents.length} {roomAgents.length === 1 ? 'agent' : 'agents'} · {roomMemories.length} notes</summary>
           <div className="chat-details-body grid gap-5 md:grid-cols-2">
             <section>
               <div className="flex items-center justify-between gap-3">
@@ -241,7 +241,7 @@ export default function RoomPage({ params }: { params: Promise<{ id: string }> }
 
         <div className="chat-composer-wrap">
           <form onSubmit={handleSend} className="chat-composer">
-            <label className="sr-only" htmlFor="room-message">Message the room</label>
+            <label className="chat-composer-label" htmlFor="room-message">Message the room</label>
             <textarea
               id="room-message"
               rows={1}
