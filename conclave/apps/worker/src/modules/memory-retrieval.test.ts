@@ -4,10 +4,11 @@ import { retrieveRelevantMemories, type MemoryCandidate } from './memory-retriev
 const now = new Date('2026-11-14T12:00:00.000Z');
 
 function memory(overrides: Partial<MemoryCandidate> & Pick<MemoryCandidate, 'id' | 'content'>): MemoryCandidate {
+  const { id, content, ...metadata } = overrides;
   return {
-    id: overrides.id,
+    id,
     scope: 'user-shared',
-    content: overrides.content,
+    content,
     kind: 'context',
     source: 'manual',
     confidence: 0.8,
@@ -15,7 +16,7 @@ function memory(overrides: Partial<MemoryCandidate> & Pick<MemoryCandidate, 'id'
     createdAt: new Date('2026-11-10T12:00:00.000Z'),
     expiresAt: null,
     lastUsedAt: null,
-    ...overrides,
+    ...metadata,
   };
 }
 
