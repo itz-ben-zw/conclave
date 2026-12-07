@@ -11,9 +11,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: conclave-preview-db
-          property: connectionString
+        sync: false
       - key: FRONTEND_URL
         fromService:
           name: conclave-web-preview
@@ -45,10 +43,3 @@ services:
           envVarKey: RENDER_EXTERNAL_URL
       - key: NODE_ENV
         value: production
-
-databases:
-  - name: conclave-preview-db
-    plan: free
-    region: frankfurt
-    postgresMajorVersion: "17"
-    databaseName: conclave_preview
