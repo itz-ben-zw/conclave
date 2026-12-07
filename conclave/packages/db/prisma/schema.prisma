@@ -28,6 +28,21 @@ model User {
   usageBudget UsageBudget?
   usagePeriods UsageBudgetPeriod[]
   usageLedger UsageLedger[]
+  memorySettings UserMemorySettings?
+}
+
+model UserMemorySettings {
+  id                    String   @id @default(uuid())
+  userId                String   @unique
+  memoriesEnabled       Boolean  @default(true)
+  autoCaptureEnabled    Boolean  @default(false)
+  maxPromptMemories     Int      @default(8)
+  maxPromptCharacters   Int      @default(4000)
+  defaultRetentionDays  Int?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Account {
@@ -184,6 +199,10 @@ model AgentMemory {
   expiresAt DateTime?
   createdAt DateTime @default(now())
 
+  kind        String   @default("context")
+  importance  Float    @default(0.5)
+  lastUsedAt  DateTime?
+  updatedAt   DateTime @updatedAt
   agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
 
   @@index([agentId])
@@ -199,6 +218,10 @@ model UserMemory {
   expiresAt  DateTime?
   createdAt  DateTime @default(now())
 
+  kind        String   @default("context")
+  importance  Float    @default(0.5)
+  lastUsedAt  DateTime?
+  updatedAt   DateTime @updatedAt
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
@@ -214,6 +237,10 @@ model RoomMemory {
   expiresAt  DateTime?
   createdAt  DateTime @default(now())
 
+  kind        String   @default("context")
+  importance  Float    @default(0.5)
+  lastUsedAt  DateTime?
+  updatedAt   DateTime @updatedAt
   room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
 
   @@index([roomId])
