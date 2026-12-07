@@ -30,20 +30,38 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md items-center px-5">
-      <form onSubmit={submit} className="w-full space-y-4 rounded-xl border bg-white p-8 shadow-sm">
-        <h1 className="text-3xl font-bold">Conclave</h1>
-        <p className="text-gray-600">{register ? 'Create an account' : 'Sign in to your account'}</p>
-        {register && <input className="w-full rounded border p-3" placeholder="Name (optional)" value={name} onChange={e => setName(e.target.value)} />}
-        <input className="w-full rounded border p-3" type="email" required placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
-        <input className="w-full rounded border p-3" type="password" required minLength={12} maxLength={128} placeholder="Password (at least 12 characters)" value={password} onChange={e => setPassword(e.target.value)} />
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-        <button disabled={busy} className="w-full rounded bg-blue-600 p-3 font-semibold text-white disabled:opacity-50">
-          {busy ? 'Please wait...' : register ? 'Create account' : 'Sign in'}
+    <main className="auth-page">
+      <form onSubmit={submit} className="auth-card">
+        <div className="auth-brand"><span className="auth-brand-symbol">c</span><span>conclave</span></div>
+        <div className="auth-heading">
+          <h1>{register ? 'Create your account' : 'Welcome back'}</h1>
+          <p>{register ? 'Set up your private workspace.' : 'Sign in to your account'}</p>
+        </div>
+        {register && (
+          <label className="auth-field">
+            <span>Name <span className="auth-optional">(optional)</span></span>
+            <input autoComplete="name" placeholder="Your name" value={name} onChange={e => setName(e.target.value)} />
+          </label>
+        )}
+        <label className="auth-field">
+          <span>Email</span>
+          <input type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} />
+        </label>
+        <label className="auth-field">
+          <span>Password</span>
+          <input type="password" autoComplete={register ? 'new-password' : 'current-password'} required minLength={12} maxLength={128} placeholder="At least 12 characters" value={password} onChange={e => setPassword(e.target.value)} />
+        </label>
+        {error && <p role="alert" className="auth-error">{error}</p>}
+        <button disabled={busy} className="auth-submit">
+          {busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}
         </button>
-        <button type="button" className="w-full text-sm text-blue-700" onClick={() => { setRegister(!register); setError(''); }}>
-          {register ? 'Already have an account? Sign in' : 'New to Conclave? Create an account'}
-        </button>
+        <p className="auth-switch">
+          {register ? 'Already have an account?' : 'New to Conclave?'}
+          <button type="button" onClick={() => { setRegister(!register); setError(''); }}>
+            {register ? 'Sign in' : 'Create an account'}
+          </button>
+        </p>
+        <p className="auth-footnote">A private space to think together.</p>
       </form>
     </main>
   );
