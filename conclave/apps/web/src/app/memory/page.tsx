@@ -55,18 +55,6 @@ export default function MemoryPage() {
   const [error, setError] = React.useState('');
   const [notice, setNotice] = React.useState('');
 
-  async function loadPage() {
-    const [nextMemories, nextSettings, nextPermissions] = await Promise.all([
-      getUserMemories(),
-      getUserMemorySettings(),
-      getMemoryPermissions(),
-    ]);
-    setMemories(nextMemories);
-    setSettings(nextSettings);
-    setPermissions(nextPermissions);
-    setRetentionDays(nextSettings.defaultRetentionDays?.toString() ?? '');
-  }
-
   React.useEffect(() => {
     let active = true;
     Promise.all([getUserMemories(), getUserMemorySettings(), getMemoryPermissions()])
