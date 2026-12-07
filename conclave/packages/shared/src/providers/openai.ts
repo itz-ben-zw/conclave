@@ -42,9 +42,9 @@ export class OpenAIProvider implements AIProvider {
       const content = response.output_text ?? '';
       const usage = response.usage
         ? {
-            inputTokens: response.usage.input_tokens ?? 0,
-            outputTokens: response.usage.output_tokens ?? 0,
-            totalTokens: response.usage.total_tokens ?? 0,
+            inputTokens: response.usage.input_tokens ?? undefined,
+            outputTokens: response.usage.output_tokens ?? undefined,
+            totalTokens: response.usage.total_tokens ?? undefined,
           }
         : null;
       return {

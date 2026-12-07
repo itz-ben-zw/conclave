@@ -44,6 +44,33 @@ describe('GeminiProvider', () => {
     );
   });
 
+  it('preserves partial usage without treating missing counts as zero', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: 'Partial usage' }] } }],
+        usageMetadata: { promptTokenCount: 12 },
+      }),
+    }));
+
+    const provider = new GeminiProvider({ provider: 'gemini', apiKey: 'test-key' });
+    const result = await provider.generate({
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      systemPrompt: null,
+      idempotencyKey: 'test-partial-usage',
+      messages: [{ role: 'user', content: 'Hello' }],
+    });
+
+    expect(result.tokenUsage).toEqual({
+      inputTokens: 12,
+      outputTokens: undefined,
+      totalTokens: undefined,
+    });
+  });
+
   it('surfaces provider HTTP errors', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: false,

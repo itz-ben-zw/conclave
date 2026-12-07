@@ -96,9 +96,9 @@ export class GeminiProvider implements AIProvider {
       content: extractText(payload),
       providerRequestId: null,
       tokenUsage: usage ? {
-        inputTokens: usage.promptTokenCount ?? 0,
-        outputTokens: usage.candidatesTokenCount ?? 0,
-        totalTokens: usage.totalTokenCount ?? 0,
+        inputTokens: usage.promptTokenCount ?? undefined,
+        outputTokens: usage.candidatesTokenCount ?? undefined,
+        totalTokens: usage.totalTokenCount ?? undefined,
       } : null,
       latencyMs: Date.now() - startedAt,
     };
