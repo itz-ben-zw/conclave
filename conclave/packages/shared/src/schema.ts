@@ -80,7 +80,7 @@ export const UpdateUserMemorySchema = UpdateMemoryBaseSchema.extend({
 
 export const UpdateUserMemorySettingsSchema = z.object({
   memoriesEnabled: z.boolean().optional(),
-  autoCaptureEnabled: z.literal(false).optional()
+  autoCaptureEnabled: z.literal(false).optional(),
   maxPromptMemories: z.number().int().min(0).max(20).optional(),
   maxPromptCharacters: z.number().int().min(0).max(10_000).optional(),
   defaultRetentionDays: z.number().int().min(1).max(3_650).nullable().optional(),
