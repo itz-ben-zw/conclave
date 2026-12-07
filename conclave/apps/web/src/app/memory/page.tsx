@@ -43,7 +43,7 @@ export default function MemoryPage() {
   const [permissions, setPermissions] = React.useState<MemoryPermission[]>([]);
   const [settings, setSettings] = React.useState<UserMemorySettings>(DEFAULT_SETTINGS);
   const [content, setContent] = React.useState('');
-  const [kind, setKind] = React.useState('context');
+  const [kind, setKind] = React.useState<'context' | 'preference' | 'fact' | 'goal' | 'project' | 'instruction'>('context');
   const [visibility, setVisibility] = React.useState<Memory['visibility']>('private');
   const [agentId, setAgentId] = React.useState('');
   const [permissionRead, setPermissionRead] = React.useState(true);
